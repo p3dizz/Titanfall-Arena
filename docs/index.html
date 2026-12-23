@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#101511">
+  <meta name="description" content="TITANFALL ARENA — браузерная 3D-игра: каменный VR-титан против команды рыцарей.">
+  <title>TITANFALL ARENA — Пробуждение</title>
+  <link rel="icon" href="./assets/mark.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="./styles.css">
+  <script type="importmap">
+    {"imports":{"three":"./vendor/three.module.js","@dimforge/rapier3d-compat":"./vendor/rapier.js"}}
+  </script>
+</head>
+<body>
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+    <symbol id="i-mark" viewBox="0 0 32 32"><path d="m16 1.5 12.5 7.2v14.6L16 30.5 3.5 23.3V8.7L16 1.5Z" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="m16 6 8.4 6.5-2.8 9.3-5.6 4.1-5.6-4.1-2.8-9.3L16 6Z" fill="currentColor"/><path d="M16 6v19.9l5.6-4.1 2.8-9.3L16 6Z" fill="#192920" opacity=".42"/><path d="m7.6 12.5 8.4 4.8 8.4-4.8M16 17.3v8.6" fill="none" stroke="#192920" stroke-width="1.25"/></symbol>
+    <symbol id="i-play" viewBox="0 0 24 24"><path d="m8 4 12 8-12 8Z" fill="currentColor" stroke="none"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2m20 0v-2a4 4 0 0 0-3-3.9M15 3.2a4 4 0 0 1 0 7.7"/><circle cx="9" cy="7" r="4"/></symbol>
+    <symbol id="i-vr" viewBox="0 0 24 24"><path d="M5 7h14a3 3 0 0 1 3 3v4a3 3 0 0 1-3 3h-3l-2.5-2.3a2.2 2.2 0 0 0-3 0L8 17H5a3 3 0 0 1-3-3v-4a3 3 0 0 1 3-3Z"/><path d="M6.5 12h3m5 0h3"/></symbol>
+    <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2.5" y="3.5" width="19" height="13" rx="1.5"/><path d="M12 17v4m-4.5 0h9"/></symbol>
+    <symbol id="i-settings" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="m10 3-.6 2.3-2 .9-2.1-.9-2 3.4L5 10.4v2.2l-1.7 1.7 2 3.4 2.1-.9 2 .9.6 2.3h4l.6-2.3 2-.9 2.1.9 2-3.4-1.7-1.7v-2.2l1.7-1.7-2-3.4-2.1.9-2-.9L14 3h-4Z"/></symbol>
+    <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h15m-6-6 6 6-6 6"/></symbol>
+    <symbol id="i-up-right" viewBox="0 0 24 24"><path d="M6 18 18 6M8 6h10v10"/></symbol>
+    <symbol id="i-swords" viewBox="0 0 24 24"><path d="m4 3 4 .7L20 16l-3.2 3.2L4.7 7 4 3Zm16 0-4 .7-4 4m-6 6-2 2.1 3.2 3.2 2.1-2.1M14.8 20l5.2-5.2m-2.4 2.4 3.4 3.4M4 19l-1.4 1.4M3 15l5.2 5.2"/></symbol>
+    <symbol id="i-tower" viewBox="0 0 24 24"><path d="M3 21h18M6 21V10L4 8V3h3v3h3V3h4v3h3V3h3v5l-2 2v11m-8 0v-5a2 2 0 0 1 4 0v5"/></symbol>
+    <symbol id="i-gem" viewBox="0 0 24 24"><path d="m12 2 8 6v8l-8 6-8-6V8l8-6Z"/><path d="m4 8 8 4 8-4m-8 4v10m0-20v10"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 22s8-3.5 8-10V5l-8-3-8 3v7c0 6.5 8 10 8 10Z"/><path d="M12 7v10m-3-5h6"/></symbol>
+    <symbol id="i-flask" viewBox="0 0 24 24"><path d="M9 3h6m-5 0v8l-5.5 8a1.3 1.3 0 0 0 1 2h13a1.3 1.3 0 0 0 1-2L14 11V3M8 15h8"/></symbol>
+    <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="2" y="5" width="20" height="14" rx="2"/><path d="M6 9h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M6 12.5h.1m3.9 0h.1m3.9 0h.1m3.9 0h.1M8 16h8"/></symbol>
+    <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12 4 4 10-10"/></symbol>
+    <symbol id="i-close" viewBox="0 0 24 24"><path d="m6 6 12 12M18 6 6 18"/></symbol>
+    <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></symbol>
+    <symbol id="i-menu" viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></symbol>
+    <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9v6h4l5 4V5L8 9H4Zm12 0a5 5 0 0 1 0 6m2-9a8.5 8.5 0 0 1 0 12"/></symbol>
+    <symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8h.01"/></symbol>
+    <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="2"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/></symbol>
+    <symbol id="i-map" viewBox="0 0 24 24"><path d="m3 6 6-3 6 3 6-3v15l-6 3-6-3-6 3V6Zm6-3v15m6-12v15"/></symbol>
+  </svg>
+
+  <div id="lobby" class="lobby">
+    <header class="topbar">
+      <div class="shell topbar-inner">
+        <a class="brand" href="#home" aria-label="TITANFALL ARENA — главная">
+          <svg class="icon brand-icon"><use href="#i-mark"/></svg>
+          <span><b>TITANFALL</b><small>ARENA</small></span>
+        </a>
+        <nav class="nav" aria-label="Основная навигация">
+          <a href="#home" class="nav-link active">Главная</a>
+          <a href="#arenas" class="nav-link">Арены</a>
+          <button class="nav-link" type="button" data-open="online">Мультиплеер</button>
+          <button class="nav-link" type="button" data-open="sandbox">Sandbox</button>
+        </nav>
+        <div class="top-actions">
+          <span class="platform-tag"><i></i> PC <span>/</span> WEBXR</span>
+          <button type="button" class="icon-btn" data-open="settings" aria-label="Настройки" title="Настройки"><svg class="icon"><use href="#i-settings"/></svg></button>
+        </div>
+      </div>
+    </header>
+    <main class="shell">
+      <section id="home" class="hero" aria-labelledby="hero-title">
+        <div class="hero-art" aria-hidden="true"></div>
+        <div class="hero-grid" aria-hidden="true"></div>
+        <span class="corner tl" aria-hidden="true"></span><span class="corner tr" aria-hidden="true"></span><span class="corner br" aria-hidden="true"></span><span class="corner bl" aria-hidden="true"></span>
+        <div class="hero-copy">
+          <div class="eyebrow"><span class="ornament"></span> АСИММЕТРИЧНАЯ 3D-АРЕНА</div>
+          <h1 id="hero-title">TITANFALL<span>ARENA</span></h1>
+          <p>Один каменный титан. До четырёх рыцарей. Разрушь арену голыми руками или доберись до зелёного ядра.</p>
+          <div class="hero-actions">
+            <button type="button" class="button primary" data-open="play"><svg class="icon"><use href="#i-play"/></svg> Играть <svg class="icon button-arrow"><use href="#i-arrow"/></svg></button>
+            <button type="button" class="button secondary" data-open="online"><svg class="icon"><use href="#i-users"/></svg> Мультиплеер</button>
+          </div>
+          <div class="hero-spec"><span><svg class="icon"><use href="#i-vr"/></svg> 1 VR-титан</span><i></i><span><svg class="icon"><use href="#i-swords"/></svg> 1–4 PC-рыцаря</span></div>
+        </div>
+        <div class="hero-caption" aria-hidden="true"><span class="caption-index">01</span><div><small>АНАТОМИЯ АРЕНЫ</small><strong>КАМЕННЫЙ ТИТАН</strong></div><span class="caption-reticle">⊕</span></div>
+      </section>
+
+      <section id="arenas" class="section maps-section" aria-labelledby="maps-title">
+        <div class="section-head">
+          <div><div class="eyebrow section-label"><span></span> 01 / ПОЛЯ СРАЖЕНИЙ</div><h2 id="maps-title">Арены</h2></div>
+          <span class="section-note"><i></i> 04 ЛОКАЦИИ</span>
+        </div>
+        <div id="map-grid" class="map-grid"></div>
+      </section>
+
+      <section id="modes" class="section modes-section" aria-labelledby="modes-title">
+        <div class="section-head"><div><div class="eyebrow section-label"><span></span> 02 / ПРАВИЛА БОЯ</div><h2 id="modes-title">Режимы</h2></div><button class="text-button" type="button" data-open="sandbox">Открыть Sandbox <svg class="icon"><use href="#i-up-right"/></svg></button></div>
+        <div id="mode-grid" class="mode-grid"></div>
+      </section>
+      <footer class="footer">
+        <a class="brand footer-brand" href="#home"><svg class="icon brand-icon"><use href="#i-mark"/></svg><span><b>TITANFALL</b><small>ARENA</small></span></a>
+        <div class="footer-actions"><button class="text-button" type="button" data-open="settings">Настройки</button><button class="text-button" type="button" data-open="credits">Об игре</button><button class="text-button" type="button" data-open="exit">Выход</button></div><span class="build">BROWSER BUILD <b>01</b></span>
+      </footer>
+    </main>
+  </div>
+
+  <section id="game" class="game" hidden aria-label="Игровой экран">
+    <canvas id="game-canvas" tabindex="0" aria-label="Трёхмерная арена"></canvas>
+    <div id="game-vignette" class="game-vignette"></div>
+    <div class="hud-top">
+      <div class="hud-card hud-place"><svg class="icon"><use href="#i-mark"/></svg><div><small id="hud-mode">ПOTАСОВКА</small><b id="hud-map">Алтарь</b></div></div>
+      <div id="hud-objective" class="hud-card hud-objective" aria-live="off"></div>
+      <button id="pause" class="hud-card icon-btn" type="button" aria-label="Меню матча" title="Меню матча"><svg class="icon"><use href="#i-menu"/></svg></button>
+    </div>
+    <div id="crosshair" class="crosshair" aria-hidden="true"><i></i></div>
+    <div id="game-hint" class="game-hint" hidden></div>
+    <div id="game-center" class="game-center" hidden></div>
+    <div class="hud-bottom"><div id="hud-loadout" class="hud-card hud-loadout"></div><div id="hud-keys" class="hud-card hud-keys"></div></div>
+    <button id="sandbox-tools" class="hud-card tool-toggle" type="button" hidden><svg class="icon"><use href="#i-flask"/></svg> Инструменты <kbd>Tab</kbd></button>
+  </section>
+
+  <dialog id="panel" class="panel" aria-labelledby="panel-title">
+    <div class="panel-frame"><button class="icon-btn panel-close" type="button" data-close aria-label="Закрыть"><svg class="icon"><use href="#i-close"/></svg></button><div id="panel-body"></div></div>
+  </dialog>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript>Для запуска TITANFALL ARENA включи JavaScript в браузере.</noscript>
+  <script type="module" src="./src/client/app.js"></script>
+</body>
+</html>
