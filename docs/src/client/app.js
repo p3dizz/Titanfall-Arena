@@ -1,4 +1,6 @@
 import { ARENAS, RULESETS, INPUTS, arenaById, modeById, shortCode } from './catalog.js';
+import { SPECIALTIES, SKINS, loadout } from '../shared/loadout.js';
+import { arenaAlert } from './alerts.js';
 
 const $ = id => document.getElementById(id);
 const icon = (name, cls = '') => `<svg class="icon ${cls}" aria-hidden="true"><use href="#i-${name}"/></svg>`;
@@ -23,7 +25,7 @@ try {
 } catch { /* no custom WebSocket server */ }
 // GitHub Pages is static: offer the real offline game and explain that rooms need our Node server.
 const staticHost = location.hostname.endsWith('.github.io') && !wsOverride;
-let selectedMap = 'altar', selectedMode = 'brawl', playerRole = 'knight', userName = '', joinCode = invite;
+let selectedMap = 'island', selectedMode = 'brawl', playerRole = 'knight', userName = '', joinCode = invite;
 let overlay = '', returnPanel = '', detailMap = null, game = null, gameImport = null, net = null, netImport = null;
 let match = null, room = null, networkState = '', bindAction = '', toastTimer, endedShown = false, preflightError = '';
 let autoHostVR = false, starting = false, latestRoomSnapshot = null, startKey = 0;
@@ -35,10 +37,26 @@ const mapOptions = () => ARENAS.map(m => pick(m.id, `${m.label} · ${m.english}`
 const modeOptions = () => RULESETS.filter(m => m.id !== 'sandbox').map(m => pick(m.id, m.label)).join('');
 const button = (text, action, type = 'primary', glyph = '') => `<button class="button ${type}" type="button" data-act="${action}">${glyph ? icon(glyph) : ''}${text}</button>`;
 const heading = (type, title, desc = '') => `<div class="eyebrow"><span class="ornament"></span> ${type}</div><h2 id="panel-title">${title}</h2>${desc ? `<p class="panel-intro">${desc}</p>` : ''}`;
-const roleButtons = () => `<div class="option-grid">
-  <button class="option ${playerRole === 'knight' ? 'selected' : ''}" type="button" data-role="knight">${icon('swords')}<span><b>Рыцарь</b><small>Клавиатура и мышь</small></span></button>
-  <button class="option ${playerRole === 'titan' ? 'selected' : ''}" type="button" data-role="titan">${icon('vr')}<span><b>Титан</b><small>Шлем и два контроллера</small></span></button>
-</div>`;
+let headset = false, desktopInput = false;
+async function detectDevice() {
+  try { headset = Boolean(await navigator.xr?.isSessionSupported('immersive-vr')); }
+  catch { headset = false; }
+  if (match || room || starting) return;
+  playerRole = headset && !desktopInput ? 'titan' : 'knight';
+  if (['play', 'sandbox', 'online'].includes(overlay)) renderPanel();
+}
+let deviceReady = detectDevice();
+navigator.xr?.addEventListener?.('devicechange', () => { deviceReady = detectDevice(); });
+const selection = () => loadout(playerRole, { specialty: prefs.specialty, skin: prefs[`${playerRole}Skin`] });
+function roleButtons() {
+  const { specialty } = selection();
+  const locked = room?.players.find(p => p.id === net?.playerId)?.ready ? 'disabled' : '';
+  const device = `<div class="device-line">${playerRole === 'titan' ? `${icon('vr')} VR · Гигант` : `${icon('swords')} ПК · Боец`}
+    ${headset && !room ? `<button type="button" class="text-button" data-act="device">${desktopInput ? 'Использовать шлем' : 'Играть с клавиатуры'}</button>` : ''}</div>`;
+  const roles = specialty ? `<select data-kit="specialty" aria-label="Роль бойца" ${locked}>${Object.entries(SPECIALTIES).map(([id, r]) => pick(id, r.name)).join('')}</select>` : '';
+  const outfits = `<select data-kit="skin" aria-label="Костюм" ${locked}>${Object.entries(SKINS[playerRole]).map(([id, name]) => pick(id, name)).join('')}</select>`;
+  return `${device}<div class="field kit-field">${roles ? `<label>Роль${roles}</label>` : ''}<label>Костюм${outfits}</label></div><p class="kit-help">${specialty ? SPECIALTIES[specialty].help : 'Костюм меняет только облик гиганта.'}</p>`;
+}
 const range = (name, title, lo, hi, step, value, sandbox = false) => `<div class="range-row"><label for="${name}">${title}</label><input type="range" id="${name}" ${sandbox ? 'data-sim-setting' : 'data-setting'}="${name}" min="${lo}" max="${hi}" step="${step}" value="${value}"><output for="${name}">${Number(value).toFixed(2)}</output></div>`;
 
 function notify(text) {
@@ -50,7 +68,7 @@ function notify(text) {
 }
 
 function mapCards() {
-  $('map-grid').innerHTML = ARENAS.map(m => `<article class="map-card" tabindex="0" role="button" aria-label="Арена ${m.label}" data-map-detail="${m.id}"><div class="map-art ${m.id}"></div><span class="map-corner">${m.index} / 04</span><div class="map-info"><span class="map-index">${m.tag}</span><h3>${m.label}</h3><span class="map-arrow">${icon('up-right')}</span></div></article>`).join('');
+  $('map-grid').innerHTML = ARENAS.map((m, i) => `<article class="map-card" tabindex="0" role="button" aria-label="Арена ${m.label}" data-map-detail="${m.id}"><div class="map-art ${m.id}"></div><span class="map-corner">0${i + 1} / 05</span><div class="map-info"><span class="map-index">${m.tag}</span><h3>${m.label}</h3><span class="map-arrow">${icon('up-right')}</span></div></article>`).join('');
   $('mode-grid').innerHTML = RULESETS.map((m, i) => `<article class="mode-card" tabindex="0" role="button" data-mode="${m.id}" aria-label="Режим ${m.label}"><span class="mode-index">0${i + 1}</span>${icon(m.icon, 'mode-icon')}<h3>${m.label}</h3><p>${m.summary}</p></article>`).join('');
 }
 
@@ -62,10 +80,10 @@ function panelContent(type) {
       `<div class="panel-actions">${button(playerRole === 'titan' ? 'Подготовить VR' : 'Войти на арену', box ? 'sandbox-local' : 'play-local', 'primary', playerRole === 'titan' ? 'vr' : 'play')}</div>`;
   }
   if (type === 'online') {
-    if (!room && staticHost) return heading('СЕТЕВАЯ ИГРА', 'Нужен сервер комнат', 'Сайт на GitHub Pages статический, поэтому WebSocket-комнаты здесь не запускаются. Локальная игра, Sandbox и все четыре арены доступны прямо сейчас.') +
+    if (!room && staticHost) return heading('СЕТЕВАЯ ИГРА', 'Нужен сервер комнат', 'Сайт на GitHub Pages статический, поэтому WebSocket-комнаты здесь не запускаются. Локальная игра, Sandbox и все пять арен доступны прямо сейчас.') +
       `<div class="notice-card"><b>Как играть с друзьями</b><span>Запусти <code>npm start</code> из папки проекта на компьютере, где установлен Node.js, и открой <code>http://localhost:3000</code>. Полный сервер комнат уже входит в проект.</span><span>Или укажи адрес развёрнутого сервера: <code>?ws=wss://твой-сервер/ws</code></span></div>
       <div class="panel-actions">${button('Sandbox', 'open-sandbox', 'light', 'flask')}${button('Локальная игра', 'open-play', 'primary', 'play')}</div>`;
-    if (!room) return heading('СЕТЕВАЯ ИГРА', 'Мультиплеер', 'Создай комнату или введи код друга. Для матча нужны один VR-титан и минимум один PC-рыцарь.') +
+    if (!room) return heading('СЕТЕВАЯ ИГРА', 'Мультиплеер', 'Создай комнату или введи код друга. Для матча нужны один гигант в VR и минимум один боец на ПК.') +
       `<label class="field"><input id="nickname" type="text" maxlength="24" placeholder="Имя игрока" aria-label="Имя игрока" value="${escapeHTML(userName)}" autocomplete="nickname"></label>${roleButtons()}<div class="panel-divider"></div>
       <div class="field"><select data-pick="map" aria-label="Арена новой комнаты">${mapOptions()}</select><select data-pick="mode" aria-label="Режим новой комнаты">${modeOptions()}</select></div>
       <div class="panel-actions align-right">${button('Создать комнату', 'room-create', 'primary', 'users')}</div>
@@ -74,7 +92,7 @@ function panelContent(type) {
     const me = room.players.find(p => p.id === net?.playerId);
     const allReady = readyToStart(room);
     return heading('СЕТЕВАЯ КОМНАТА', 'Лобби') + `<div class="room-code"><div><small>КОД КОМНАТЫ</small><strong>${escapeHTML(room.code)}</strong></div><button class="icon-btn" data-act="copy-room" type="button" aria-label="Копировать код">${icon('copy')}</button></div>
-      <div class="room-meta">${arenaById(room.map).label} <span>·</span> ${modeById(room.mode).label}</div><div class="player-list">${room.players.map(p => `<div class="player-row"><div class="player-name"><i class="ready-dot ${p.ready && p.connected !== false ? 'on' : ''}"></i><b>${escapeHTML(p.name)}</b>${p.id === net.playerId ? '<small>ВЫ</small>' : ''}</div><span class="role">${p.connected === false ? 'НЕТ СВЯЗИ' : p.role === 'titan' ? 'VR-ТИТАН' : 'РЫЦАРЬ'}</span></div>`).join('')}</div>
+      <div class="room-meta">${arenaById(room.map).label} <span>·</span> ${modeById(room.mode).label}</div><div class="player-list">${room.players.map(p => `<div class="player-row"><div class="player-name"><i class="ready-dot ${p.ready && p.connected !== false ? 'on' : ''}"></i><b>${escapeHTML(p.name)}</b>${p.id === net.playerId ? '<small>ВЫ</small>' : ''}</div><span class="role">${p.connected === false ? 'НЕТ СВЯЗИ' : p.role === 'titan' ? 'VR-ГИГАНТ' : SPECIALTIES[p.specialty]?.name ?? 'Боец'} · ${SKINS[p.role][p.skin]}</span></div>`).join('')}</div>
       ${roleButtons()}${me?.role === 'titan' && !me.xr ? `<p class="inline-status">${escapeHTML(preflightError || 'Для готовности титана подключи шлем в браузере.')}</p>` : ''}
       <div class="panel-actions wrap"><button class="text-button push-left" type="button" data-act="room-leave">Покинуть комнату</button>${me?.role === 'titan' && !me.xr ? button(game ? 'Войти в VR' : 'Подготовить VR', 'room-xr', 'primary', 'vr') : button(me?.ready ? 'Отменить готовность' : 'Готов', 'room-ready', 'light', 'check')}
       ${room.hostId === net.playerId ? `<button class="button primary" type="button" data-act="room-start" ${!allReady ? 'disabled' : ''}>${icon('play')} Начать</button>` : ''}</div>`;
@@ -91,7 +109,7 @@ function panelContent(type) {
     <div class="panel-actions">${button('Сбросить клавиши', 'default-keys', 'light')}${button('Готово', 'back')}</div>`;
   if (type === 'map') {
     const m = arenaById(detailMap);
-    return heading(`${m.index} / 04 · ${m.english}`, 'Досье арены') + `<div class="arena-detail"><div class="arena-detail-art ${m.id}"></div><div class="arena-detail-copy"><small>${m.tag}</small><h3>${m.label}</h3></div></div><p class="panel-intro">${m.summary}</p><div class="panel-actions">${button('В Sandbox', 'map-sandbox', 'light', 'flask')}${button('Играть здесь', 'map-play', 'primary', 'play')}</div>`;
+    return heading(`0${ARENAS.indexOf(m) + 1} / 05 · ${m.english}`, 'Досье арены') + `<div class="arena-detail"><div class="arena-detail-art ${m.id}"></div><div class="arena-detail-copy"><small>${m.tag}</small><h3>${m.label}</h3></div></div><p class="panel-intro">${m.summary}</p><div class="panel-actions">${button('В Sandbox', 'map-sandbox', 'light', 'flask')}${button('Играть здесь', 'map-play', 'primary', 'play')}</div>`;
   }
   if (type === 'credits') return heading('О ПРОЕКТЕ', 'Titanfall Arena', 'Асимметричная браузерная арена, вдохновлённая идеей DAVIGO. Модели, карты, графика и звуки созданы для этого проекта.') + `<div class="credit-list"><span>3D-графика</span><b>Three.js</b><span>Физика</span><b>Rapier.js</b><span>Отслеживание VR</span><b>WebXR</b><span>Мультиплеер</span><b>WebSocket</b></div><div class="panel-actions">${button('Закрыть', 'back')}</div>`;
   if (type === 'exit') return heading('ГЛАВНОЕ МЕНЮ', 'Завершить сессию?', 'После выхода вкладку можно закрыть обычным способом.') + `<div class="panel-actions">${button('Отмена', 'back', 'light')}${button('Завершить', 'exit-confirm')}</div>`;
@@ -117,6 +135,7 @@ function panelContent(type) {
 
 function renderPanel() {
   $('panel-body').innerHTML = panelContent(overlay);
+  $('panel-body').querySelectorAll('[data-kit]').forEach(el => { el.value = selection()[el.dataset.kit]; });
   $('panel-body').querySelectorAll('[data-pick]').forEach(el => { el.value = el.dataset.pick === 'map' ? selectedMap : selectedMode; });
   $('panel-body').querySelectorAll('select[data-setting]').forEach(el => { el.value = prefs[el.dataset.setting]; });
 }
@@ -213,7 +232,9 @@ async function initializeNet() {
     onRoom: next => {
       room = next;
       const me = room?.players?.find(p => p.id === net?.playerId);
-      if (me) playerRole = me.role;
+      playerRole = me?.role ?? (headset && !desktopInput ? 'titan' : 'knight');
+      if (me?.specialty) prefs.specialty = me.specialty;
+      if (me?.skin) prefs[`${me.role}Skin`] = me.skin;
       if (me?.role !== 'titan' && !match && game?.immersive) game.endXR();
       if (overlay === 'online') renderPanel();
       if (room?.phase === 'lobby' && match?.online && !starting) {
@@ -237,6 +258,7 @@ async function initializeNet() {
 }
 
 async function startOffline(mode, again = false) {
+  await deviceReady;
   const map = again ? match.map : selectedMap;
   const role = again ? match.role : playerRole;
   const settings = again ? { ...game?.sim?.settings, handReach: prefs.handReach } : { handReach: prefs.handReach };
@@ -249,7 +271,7 @@ async function startOffline(mode, again = false) {
     revealGame(true);
     match = { map, mode, role, online: false };
     endedShown = false;
-    if (!await client.offline({ map, mode, playerRole: role, simulationSettings: settings }) || epoch !== startKey) return;
+    if (!await client.offline({ map, mode, playerRole: role, simulationSettings: settings, selection: selection() }) || epoch !== startKey) return;
     $('sandbox-tools').hidden = mode !== 'sandbox' || role !== 'knight';
     if (role === 'titan' && !client.immersive) {
       capabilities = await client.probeXR();
@@ -340,19 +362,28 @@ function drawHUD(snap, mine, locked) {
   const teamLives = o.teamLives ?? o.teamRespawns;
   const scoreline = [clock, typeof score === 'number' ? `${Math.floor(score)}${o.target ?? o.goal ? ` / ${o.target ?? o.goal}` : ''}` : null, typeof teamLives === 'number' ? `Возрождения: ${teamLives}` : null].filter(Boolean).join(' · ');
   $('hud-map').textContent = arenaById(snap.map).label;
+  const alert = arenaAlert(snap, knight);
+  $('arena-alert').hidden = !alert;
+  if ($('arena-alert').textContent !== alert) $('arena-alert').textContent = alert;
   $('hud-mode').textContent = modeById(snap.mode).english;
   $('hud-objective').innerHTML = `<b>${desc}</b>${scoreline ? `<small>${escapeHTML(scoreline)}</small>` : ''}${snap.titan?.exposed ? '<small class="exposed">Ядро открыто</small>' : ''}`;
   const slots = isTitan ? [['vr', 'Правая рука / левая рука', 'Контроллеры'], ['gem', 'Ядро', snap.titan?.exposed ? 'Открыто' : 'Под бронёй']] : [
-    ['flask', 'Бомбы', `${inv.bombs ?? 0}`], ['arrow', 'Ракеты', `${inv.rockets ?? 0}`], ['shield', 'Возрождения', mine?.lives === null ? '∞' : `${Math.max(0, mine?.lives ?? 0)}`],
+    ['flask', 'Бомбы', `${inv.bombs ?? 0}`], ...(mine?.specialty === 'assassin' ? [] : [['arrow', 'Ракеты', `${inv.rockets ?? 0}`]]),
+    ['shield', 'ОЗ / Броня', `${Math.ceil(knight?.hp ?? 0)} / ${Math.ceil(mine?.armor ?? 0)}`], ['swords', 'Жизни', mine?.lives === null ? '∞' : `${Math.max(0, mine?.lives ?? 0)}`],
   ];
   $('hud-loadout').innerHTML = slots.map(([glyph, label, value]) => `<div class="loadout-slot">${icon(glyph)}<span><small>${label}</small><b>${escapeHTML(value)}</b></span></div>`).join('');
-  $('hud-keys').innerHTML = isTitan ? 'Хват — захват · Триггер — парирование' : `${kbd('jump')} Прыжок ${snap.mode === 'classic' ? '' : `${kbd('grapple')} Крюк`} ${kbd('interact')} Действие`;
+  const specialty = SPECIALTIES[mine?.specialty];
+  const cooldown = at => at > snap.time ? ` (${Math.ceil(at - snap.time)} с)` : '';
+  const skills = specialty?.skills?.map((label, i) => `${kbd(i ? 'secondary' : 'skill')} ${label}${cooldown(i ? mine.secondaryAt : mine.skillAt)}`).join(' ') ?? `${kbd('roll')} ${knight?.meta.invisible ? 'Невидим' : 'Маскировка' + cooldown(mine?.skillAt)}`;
+  $('hud-keys').innerHTML = isTitan ? 'Хват — захват · Триггер — парирование' : `${kbd('jump')} Прыжок ${snap.mode === 'classic' ? '' : `${kbd('grapple')} Крюк`} ${kbd('interact')} Действие<br>${skills}`;
   $('crosshair').hidden = isTitan || !mine?.alive;
   let hint = '';
   if (!isTitan && knight && mine?.alive) {
     const nearby = snap.entities.filter(e => ['supply', 'launcher', 'relic', 'projectile'].includes(e.kind) && Math.hypot(...e.p.map((n, i) => n - knight.p[i])) < 3.2);
-    const item = nearby.find(e => e.kind !== 'projectile' || e.meta.weapon === 'rocket');
-    if (item) hint = item.kind === 'launcher' ? `${kbd('reload')} Зарядить ${kbd('interact')} Запустить` : `${kbd('interact')} ${item.kind === 'relic' ? 'Артефакт' : item.kind === 'projectile' ? 'Оседлать ракету' : 'Подобрать боеприпас'}`;
+    const item = nearby.find(e => (mine.specialty !== 'assassin' || (e.kind !== 'launcher' && e.meta.weapon !== 'rocket')) && (e.kind !== 'projectile' || e.meta.weapon === 'rocket'));
+    const lever = snap.entities.find(e => e.kind === 'lever' && Math.hypot(...e.p.map((n, i) => n - knight.p[i])) <= 2);
+    if (lever) hint = `${kbd('interact')} ${ { spikes: 'Шипы', ballista: 'Арбалет', rockfall: 'Обвал скалы' }[lever.style]}${cooldown(lever.meta.readyAt)}`;
+    else if (item) hint = item.kind === 'launcher' ? `${kbd('reload')} Зарядить ${kbd('interact')} Запустить` : `${kbd('interact')} ${item.kind === 'relic' ? 'Артефакт' : item.kind === 'projectile' ? 'Оседлать ракету' : 'Подобрать боеприпас'}`;
     else if (knight.meta.held) hint = `${kbd('jump')} ${kbd('interact')} Вырваться из захвата`;
     else if (!locked && !overlay) hint = `${icon('target')} Кликни на арену, чтобы управлять камерой`;
   }
@@ -372,6 +403,11 @@ function drawHUD(snap, mine, locked) {
 
 async function operate(action) {
   switch (action) {
+    case 'device':
+      desktopInput = !desktopInput;
+      playerRole = headset && !desktopInput ? 'titan' : 'knight';
+      renderPanel();
+      break;
     case 'back': close(); break;
     case 'play-local': await startOffline(selectedMode); break;
     case 'open-play': open('play'); break;
@@ -393,9 +429,11 @@ async function operate(action) {
     case 'room-join': {
       if (action === 'room-join' && !joinCode.trim()) { notify('Введи код комнаты.'); break; }
       const client = await initializeNet();
-      const name = userName.trim() || (playerRole === 'titan' ? 'Титан' : 'Рыцарь');
-      if (action === 'room-create') await client.create({ name, role: playerRole, map: selectedMap, mode: selectedMode });
-      else await client.join({ name, role: playerRole, code: joinCode });
+      await deviceReady;
+      const device = playerRole === 'titan' ? 'vr' : 'pc';
+      const name = userName.trim() || (device === 'vr' ? 'Гигант' : 'Боец');
+      if (action === 'room-create') await client.create({ name, device, ...selection(), map: selectedMap, mode: selectedMode });
+      else await client.join({ name, device, ...selection(), code: joinCode });
       break;
     }
     case 'room-leave': net?.leave(); if (!match) { game?.stop(); revealGame(false); } break;
@@ -412,7 +450,7 @@ async function operate(action) {
 
 document.addEventListener('click', event => {
   if (!(event.target instanceof Element)) return;
-  const el = event.target.closest('[data-open],[data-close],[data-act],[data-map-detail],[data-mode],[data-role],[data-bind],[data-spawn]');
+  const el = event.target.closest('[data-open],[data-close],[data-act],[data-map-detail],[data-mode],[data-bind],[data-spawn]');
   if (!el) return;
   const d = el.dataset;
   if (d.open) open(d.open);
@@ -420,10 +458,7 @@ document.addEventListener('click', event => {
   else if (d.act) operate(d.act).catch(err => notify(err.message));
   else if (d.mapDetail) { detailMap = d.mapDetail; open('map'); }
   else if (d.mode) { if (d.mode === 'sandbox') open('sandbox'); else { selectedMode = d.mode; open('play'); } }
-  else if (d.role) {
-    if (room && overlay === 'online') net?.setRole(d.role);
-    else { playerRole = d.role; renderPanel(); }
-  } else if (d.bind) { bindAction = d.bind; renderPanel(); }
+  else if (d.bind) { bindAction = d.bind; renderPanel(); }
   else if (d.spawn) {
     if (game?.sim?.sandboxSpawn(d.spawn)) notify('Объект добавлен.');
     else notify('Достигнут лимит объектов.');
@@ -472,6 +507,12 @@ document.addEventListener('input', event => {
 
 document.addEventListener('change', event => {
   const el = event.target;
+  if (el.dataset.kit) {
+    prefs[el.dataset.kit === 'skin' ? `${playerRole}Skin` : 'specialty'] = el.value;
+    save();
+    if (room && overlay === 'online') net.setLoadout(selection());
+    renderPanel();
+  }
   if (el.dataset.pick === 'map') selectedMap = el.value;
   if (el.dataset.pick === 'mode') selectedMode = el.value;
   const value = el.type === 'checkbox' ? el.checked : el.type === 'range' ? Number(el.value) : el.value;

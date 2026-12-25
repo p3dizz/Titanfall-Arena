@@ -86,7 +86,7 @@ export function createKnights(sim) {
     const e = sim.add({
       id: `knight:${player.id}`, kind: 'knight', style: 'knight', mode: 'dynamic', shape: 'capsule',
       p: [...at], size: [2 * RADIUS, 2 * HALF, 2 * RADIUS], radius: RADIUS, mass: MASS,
-      meta: { playerId: player.id, yaw: player.input?.yaw ?? 0, grapple: null, ropeLength: null, rolling: false,
+      meta: { playerId: player.id, skin: player.skin, yaw: player.input?.yaw ?? 0, grapple: null, ropeLength: null, rolling: false,
         ducking: false, block: false, damage: 0, airborne: true, ledge: false },
     });
     e.body.enableCcd(true);
@@ -315,6 +315,7 @@ export function createKnights(sim) {
       const s = e && states.get(e);
       if (!s || !player.alive) continue;
       if (belowMap(e, s)) continue;
+      if (player.specialty === 'assassin') e.meta.invisible = sim.time < player.hiddenUntil;
       if (player.ai) think(e, s);
       const input = player.input ?? {};
       const buttons = input.buttons ?? {};
@@ -370,6 +371,11 @@ export function createKnights(sim) {
         v = [rollV[0], v[1], rollV[2]];
         s.rollUntil = sim.time + 0.34;
         s.rollReady = sim.time + 0.79;
+        if (player.specialty === 'assassin' && sim.time >= player.skillAt) {
+          player.hiddenUntil = sim.time + 2;
+          player.skillAt = sim.time + 6;
+          e.meta.invisible = true;
+        }
         releaseHook(e, s, 'roll');
         sim.emit('roll', e.p, { id: e.id });
       }
@@ -471,16 +477,18 @@ export function createKnights(sim) {
         info.impulse && length(horizontal(info.impulse)) > 0.01 ? unit(horizontal(mul(info.impulse, -1))) : null;
       if (!toward || dot(forward(e.meta.yaw), toward) >= -0.05) scale = 0.37;
     }
-    const applied = Math.min(e.hp, amount * scale);
+    const absorbed = Math.min(s.player.armor, amount * scale);
+    s.player.armor -= absorbed;
+    const applied = Math.min(e.hp, amount * scale - absorbed);
     e.hp -= applied;
     e.meta.damage = Math.min(4, Math.floor(5 * (1 - e.hp / e.maxHp)));
     if (Array.isArray(info.impulse) && info.impulse.every(Number.isFinite)) sim.impulse(e, mul(info.impulse, scale));
-    sim.emit('hurt', info.point ?? e.p, { id: e.id, amount: applied, blocked: scale < 1 });
+    sim.emit('hurt', info.point ?? e.p, { id: e.id, amount: applied + absorbed, blocked: scale < 1 });
     if (e.hp <= 0) {
       s.player.grappleCooldown = 0;
       sim.killKnight(s.player, info);
     }
-    return applied;
+    return applied + absorbed;
   }
 
   function think(e, s) {

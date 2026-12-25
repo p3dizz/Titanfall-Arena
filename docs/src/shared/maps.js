@@ -77,6 +77,24 @@ export const MAPS = {
       deliveries: [[-12, 1.35, 4.15], [20.85, -0.7, -4.35]],
     },
   },
+  island: {
+    id: 'island', name: 'Island', label: 'Island',
+    summary: 'Defend the palm court, climb the basalt refuges or cross the broken sea wall to the cliff cannon.',
+    palette: colors({
+      sky: '#69cbd8', fog: '#b1e6dd', top: '#a3bc68', stone: '#607e7d',
+      accent: '#4fffe0', foliage: '#56ae70', shadow: '#244c59', amber: '#ffb75e',
+    }),
+    ocean: true, killY: -1.6, titan: [0, 6.6, 9.4],
+    spawns: spawns(
+      [0, 0, -2.6], [-1.95, 0, -2.3], [1.95, 0, -2.3], [-1.3, 0, 0.05],
+      [1.25, 0, 0.85], [-1.65, 0, 2.95], [1.65, 0, 2.95], [-5.6, 0, -0.05],
+    ),
+    objectives: {
+      towers: [[-5.55, 0, -2.45], [5.55, 0, -2.45], [2.85, 0, 3.3]],
+      relics: relics([-5.55, 0, -2.45], [-5.55, 0, 3.15]),
+      deliveries: [[5.55, 0, -2.45], [5.55, 0, 3.15]],
+    },
+  },
 };
 
 const yaw = (x, z) => Math.atan2(x, z) / 2;
@@ -405,6 +423,51 @@ const LAYOUTS = {
     supply('chancel-rockets', 'rocket', [0.12, 2.35, -15.7]);
     supply('crypt-bombs', 'bomb', [-3.7, -2.1, 16.85]);
     supply('vestry-rockets', 'rocket', [16.7, 0.75, 2.25]);
+  },
+
+  island({ deck, disc, bridge, tree, column, boulder, wall, arch, warpPair, station, supply }) {
+    deck('palm-court', [0, 0, 0], [14, 9], 2.6, 'island');
+
+    // The shore meets the court edge to edge. Each slab is the sole support for its props.
+    for (const side of [-1, 1]) {
+      const flank = side < 0 ? 'west' : 'east';
+      const end = side < 0 ? 'rear' : 'front';
+      for (const lane of [-1, 0, 1]) {
+        deck(`${flank}-shore-${lane + 2}`, [side * 8.4, 0, lane * 3], [2.8, 3], 1.6, 'shore');
+        deck(`${end}-shore-${lane + 2}`, [lane * 5, 0, side * 5.9], [lane ? 4 : 6, 2.8], 1.6, 'shore');
+      }
+    }
+
+    // Keep the camera lane down the middle and the three lever sites clear.
+    disc('west-refuge', [-3.55, 1.3, -0.1], 1.3, 1.3, 'cliff');
+    disc('east-refuge', [3.05, 1.3, 0.15], 1.25, 1.3, 'cliff');
+    arch('tide-gate', [-4.8, 0, 1.95], 2.35, 0.72);
+    wall('west-battlement', [-6.55, 0, -0.1], [0.56, 1.35, 2.4]);
+    wall('east-parapet', [4.25, 0, 1.95], [2.45, 1.15, 0.55]);
+    tree('west-court-tree', [-6.3, 0, -3.8]);
+    tree('east-court-tree', [6.3, 0, -3.8]);
+    column('sun-pillar', [4, 0, 3.65], 2.35);
+    boulder('gate-rubble', [-3.55, 0, 3.6], 0.65);
+
+    tree('windward-tree', [-8.45, 0, 2.95], 'wind');
+    tree('leeward-tree', [8.35, 0, -2.8], 'wind');
+    tree('lagoon-tree', [5.9, 0, 5.95]);
+    column('west-tide-marker', [-5, 0, 5.8], 2.1);
+    column('east-tide-marker', [8.35, 0, 2.9], 1.6);
+    boulder('west-breaker', [-8.3, 0, -2.55], 0.82);
+    boulder('east-breaker', [8.5, 0, 0.2]);
+    boulder('surf-stone', [2, 0, 5.85], 0.78);
+
+    disc('signal-crag', [0, 1.3, -16.2], 3.4, 3.9, 'cliff');
+    bridge('signal-bridge', [0, 0, -7.3], [0, 1.3, -13.2], 2.8, 82, 2);
+    station('signal-cannon', 'cannon', [0, 1.3, -16.35]);
+    station('court-launcher', 'launcher', [5.65, 0, 0]);
+    supply('crag-rockets', 'rocket', [-1.95, 1.3, -16.5]);
+    supply('west-bombs', 'bomb', [-2.65, 0, -3.75]);
+    supply('east-rockets', 'rocket', [2.65, 0, -3.75]);
+
+    // Outward exits keep both head positions over the water, level with the Titan.
+    warpPair('lagoon', [-3.1, 0, 9.4], [3.1, 0, 9.4], [-1, 0], [1, 0]);
   },
 };
 

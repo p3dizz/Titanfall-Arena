@@ -1,5 +1,5 @@
 const MOVEMENT = ['forward', 'back', 'left', 'right'];
-const ACTIONS = ['jump', 'sprint', 'roll', 'attack', 'block', 'interact', 'grapple', 'reload', 'bomb'];
+const ACTIONS = ['jump', 'sprint', 'roll', 'attack', 'block', 'interact', 'grapple', 'reload', 'bomb', 'skill', 'secondary'];
 const clamp = (n, a, b) => Math.max(a, Math.min(b, n));
 
 export function createInput(canvas, { settings, allowed, onPointer, onMenu } = {}) {

@@ -24,6 +24,27 @@ export function paletteFor(source = {}) {
 }
 
 const CHAMFER = [[.5, -.35], [.5, -.08], [.5, .29], [.36, .5], [.02, .5], [-.34, .5], [-.5, .35], [-.5, .01], [-.5, -.32], [-.37, -.5], [-.01, -.5], [.34, -.5]];
+const SEA_LEVEL = -.85;
+
+// The keep and each section of its seawall meet at full box corners.
+function seawall(paint, palette, [w, h, d], random) {
+  const points = [[.5, -.5], [.5, -.16], [.5, .18], [.5, .5], [.19, .5], [-.17, .5], [-.5, .5], [-.5, .13], [-.5, -.2], [-.5, -.5], [-.13, -.5], [.2, -.5]];
+  const top = h * .5;
+  const rim = top - Math.min(.18, h * .2);
+  const cap = mix(palette.land, palette.stone, .45);
+  const center = [w * (random() - .5) * .28, top, d * (random() - .5) * .28];
+  for (let i = 0; i < points.length; i++) {
+    const [x, z] = points[i];
+    const [u, v] = points[(i + 1) % points.length];
+    const a = [x * w, top, z * d], b = [u * w, top, v * d];
+    const c = [x * w, rim, z * d], e = [u * w, rim, v * d];
+    paint.triangle(tint(palette.land, .89 + random() * .24), center, b, a);
+    paint.quad(tint(cap, .93 + random() * .25), c, a, b, e);
+    paint.quad(tint(palette.stone, .72 + random() * .36), [a[0], -top, a[2]], c, e, [b[0], -top, b[2]]);
+  }
+  paint.quad(palette.shadow, [w / 2, -top, -d / 2], [w / 2, -top, d / 2], [-w / 2, -top, d / 2], [-w / 2, -top, -d / 2]);
+  return { points, skirt: 0 };
+}
 
 function islandRings(paint, palette, size, random, { radial = false, distant = false, shelf = true } = {}) {
   const [w, h, d] = size;
@@ -171,8 +192,9 @@ export function buildTerrain(foundry, entity, size, palette) {
   const bridge = /bridge|causeway|walkway|catwalk/i.test(style) || (!/island|ledge/i.test(style) && Math.max(w, d) / short > 3.5 && h < 2);
   const temple = /altar|temple|court|plaza|stair|ramp|ring|dais/i.test(style);
   const radial = /cylinder|ball|sphere/i.test(entity.shape);
+  const quay = /^island:/.test(entity.id) && (entity.style === 'island' || entity.style === 'shore');
   const top = h * .5;
-  if (bridge || /ramp|stairs/i.test(style) || short < 2.25) {
+  if (!quay && (bridge || /ramp|stairs/i.test(style) || short < 2.25)) {
     paint.part('slab', palette.shadow, [0, -h * .06, 0], [w, h * .86, d], [0, 0, 0], 'solid', .21);
     paint.part('slab', palette.stone, [0, h * .36, 0], [w, h * .28, d], [0, 0, 0], 'solid', .12);
     if (bridge && short > 1.4) ancientDeck(paint, palette, w, d, top, random, !/narrow|broken/i.test(style));
@@ -190,7 +212,7 @@ export function buildTerrain(foundry, entity, size, palette) {
     return paint.into();
   }
   const summit = temple ? { ...palette, land: mix(palette.stone, palette.land, .29) } : palette;
-  const { points, skirt } = islandRings(paint, summit, size, random, { radial, shelf: h > .34 });
+  const { points, skirt } = quay ? seawall(paint, summit, size, random) : islandRings(paint, summit, size, random, { radial, shelf: h > .34 });
   if ((temple || /platform/i.test(style)) && !/dais/.test(style)) {
     const stride = clamp(short * .13, .85, 3);
     const strip = Math.min(8, Math.floor(d / stride));
@@ -471,20 +493,101 @@ void main() {
   #include <colorspace_fragment>
 }`;
 
+const seaVertex = `
+varying vec3 vWorld;
+void main() {
+  vec4 world = modelMatrix * vec4(position, 1.0);
+  vWorld = world.xyz;
+  gl_Position = projectionMatrix * viewMatrix * world;
+}`;
+
+const seaFragment = `
+uniform float uTime;
+uniform vec3 uHorizon;
+varying vec3 vWorld;
+void main() {
+  vec2 p = vWorld.xz;
+  vec3 view = cameraPosition - vWorld;
+  float range = length(view);
+  view /= max(range, 0.001);
+  float t = uTime;
+  // Cross swells bend the shorter wind streaks. Filter them out at grazing angles.
+  float swell = sin(dot(p, vec2(0.46, 0.73)) - t * 1.07);
+  float crossSea = sin(dot(p, vec2(-0.91, 0.34)) + t * 0.83 + 0.6 * swell);
+  float wave = sin(p.y * 3.7 + p.x * 0.65 + swell * 1.6 + crossSea - t * 1.85);
+  float fine = 1.0 - smoothstep(0.08, 0.5, length(fwidth(p)));
+  float ripple = sin(p.y * 10.4 - p.x * 2.2 + 2.1 * wave + crossSea + t * 2.6) * fine;
+  float height = 0.32 * swell + 0.23 * crossSea + 0.29 * wave + 0.16 * ripple;
+
+  // The two overlapping rectangles follow the twelve quays, including the four coves.
+  float shore = min(length(max(abs(p) - vec2(7.0, 7.3), 0.0)),
+                    length(max(abs(p) - vec2(9.8, 4.5), 0.0)));
+  shore = min(shore, abs(length(p - vec2(0.0, -16.2)) - 3.0));
+  float wake = length((p - vec2(0.0, 9.4)) * vec2(0.83, 1.0));
+  float shelf = 1.0 - smoothstep(0.4, 5.2, shore + height * 0.6);
+  float surf = sin(shore * 5.1 + t * 2.2 + wave + ripple * 0.5);
+  float rings = sin(wake * 4.8 - t * 2.6 + height * 2.4);
+  float foam = shelf * smoothstep(0.75, 1.12, surf + height * 0.43);
+  foam += 1.0 - smoothstep(0.0, 0.28 + wave * 0.11, shore);
+  foam += (1.0 - smoothstep(1.2, 4.6, wake)) * smoothstep(0.78, 1.1, rings + ripple * 0.23);
+
+  vec3 water = mix(vec3(0.006, 0.067, 0.119), vec3(0.017, 0.32, 0.34),
+                   clamp(0.29 + height * 0.36 + shelf * 0.56, 0.0, 1.0));
+  water *= 0.65 + 0.35 * smoothstep(0.8, 3.2, wake);
+  float fresnel = 1.0 - clamp(view.y + height * 0.16, 0.0, 1.0);
+  water = mix(water, uHorizon, 0.55 * fresnel * fresnel);
+  float sun = max(dot(-view.xz, vec2(0.758, -0.652)), 0.0);
+  float glint = smoothstep(0.67, 0.96, ripple * 0.48 + wave * 0.34 + height * 0.4);
+  water += vec3(0.95, 0.92, 0.62) * glint * (0.1 + 0.9 * pow(sun, 14.0));
+  float crest = smoothstep(0.61, 0.82, height + 0.11 * ripple);
+  water = mix(water, vec3(0.64, 0.96, 0.88), fine * min(0.86, foam * 0.85 + crest * 0.68));
+  gl_FragColor = vec4(mix(water, uHorizon, smoothstep(24.0, 138.0, range)), 1.0);
+  #include <colorspace_fragment>
+}`;
+
+function watchtower(paint, palette, w, top) {
+  const tower = (shape, color, y, width, height) => paint.part(shape, color, [0, top + y * w, 0], [width * w, height * w, width * w], [0, 0, 0], 'distant', .12);
+  tower('taper', palette.stone, .23, .32, .52);
+  tower('hex', palette.land, .48, .33, .065);
+  tower('hex', palette.shadow, .56, .18, .12);
+  tower('cone', palette.stone, .69, .33, .16);
+  paint.part('hex', '#ffd595', [0, top + .56 * w, 0], [.20 * w, .074 * w, .20 * w], [0, 0, 0], 'glow');
+  for (const side of [-1, 1]) {
+    paint.part('box', palette.stone, [side * .22 * w, top + .09 * w, 0], [.26 * w, .2 * w, .19 * w], [0, 0, 0], 'distant');
+    paint.part('hex', palette.land, [side * .31 * w, top + .13 * w, 0], [.15 * w, .28 * w, .15 * w], [0, 0, 0], 'distant');
+  }
+}
+
 export function buildHorizon(foundry, palette, center, radius, mapId) {
   const random = rng(`${mapId}/far-banks`);
+  const coastal = mapId === 'island';
   const root = new THREE.Group();
   const dome = new THREE.Group();
   root.add(dome);
+  const horizon = coastal ? mix(palette.fog, '#9ccec7', .38) : mix(palette.sky, palette.fog, .85);
   const skyMaterial = new THREE.ShaderMaterial({
     vertexShader: skyVertex, fragmentShader: skyFragment, side: THREE.BackSide,
     depthWrite: false, depthTest: false, toneMapped: false,
-    uniforms: { uZenith: { value: tint(palette.sky, .72) }, uHorizon: { value: mix(palette.sky, palette.fog, .85) }, uNadir: { value: tint(palette.sky, 1.05) } },
+    uniforms: { uZenith: { value: tint(palette.sky, .72) }, uHorizon: { value: horizon }, uNadir: { value: tint(palette.sky, 1.05) } },
   });
   const sky = new THREE.Mesh(new THREE.SphereGeometry(520, 40, 20), skyMaterial);
   sky.renderOrder = -100;
   sky.frustumCulled = false;
   dome.add(sky);
+
+  let sea;
+  if (coastal) {
+    sea = new THREE.Mesh(new THREE.PlaneGeometry(800, 800), new THREE.ShaderMaterial({
+      vertexShader: seaVertex, fragmentShader: seaFragment, toneMapped: false,
+      uniforms: { uTime: { value: 0 }, uHorizon: { value: horizon } },
+    }));
+    sea.name = 'sea';
+    sea.rotation.x = -Math.PI / 2;
+    sea.position.y = SEA_LEVEL;
+    // Reset the horizon group's negative sort order: the depthless sky must draw first.
+    sea.renderOrder = 1;
+    root.add(new THREE.Group().add(sea));
+  }
 
   const starGeometry = new THREE.BufferGeometry();
   const positions = [], scales = [], colors = [];
@@ -516,16 +619,19 @@ export function buildHorizon(foundry, palette, center, radius, mapId) {
     const h = .19 * w + random() * 3;
     const group = new THREE.Group();
     group.name = `far-${i}`;
-    group.position.set(Math.cos(a) * distance, (random() - .48) * radius * 1.06, Math.sin(a) * distance);
+    const level = coastal ? SEA_LEVEL + h * .13 - center.y : (random() - .48) * radius * 1.06;
+    group.position.set(Math.cos(a) * distance, level, Math.sin(a) * distance);
     group.rotation.y = a;
     const paint = foundry.paint();
-    islandRings(paint, backdrop, [w, h, w * (.52 + random() * .33)], random, { radial: true, distant: true });
-    for (let j = 0; j < 2 + i % 4; j++) {
+    islandRings(paint, backdrop, [w, h, w * (.52 + random() * .33)], random, { radial: true, distant: true, shelf: !coastal });
+    const beacon = coastal && i % 4 === 0;
+    if (beacon) watchtower(paint, backdrop, w, h * .5);
+    else for (let j = 0; j < 2 + i % 4; j++) {
       const s = w * (.18 + random() * .26);
       const p = [(random() - .5) * w * .48, h * .53 + s * .25, (random() - .5) * w * .29];
       paint.part(i % 5 === 0 ? 'taper' : 'crystal', tint(backdrop.stone, .82 + random() * .40), p, [s * .52, s * (i % 3 === 0 ? 2.7 : 1.4), s * .58], [.10, a, random() * .33], 'distant', .18);
     }
-    if (i % 3 === 1) {
+    if (!coastal && i % 3 === 1) {
       const tall = w * .48;
       for (let k = -1; k <= 1; k++) {
         const y = h * .5 + tall * .5;
@@ -535,7 +641,7 @@ export function buildHorizon(foundry, palette, center, radius, mapId) {
       paint.part('slab', backdrop.stone, [-w * .097, h * .5 + tall + w * .055, 0], [w * .467, w * .069, w * .155], [0, .1, -.027], 'distant', .20);
       paint.part('thinRing', backdrop.stone, [w * .11, h * .5 + tall + w * .19, 0], [w * .265, w * .265, w * .24], [0, .17, .23], 'distant');
     }
-    for (let k = 0; k < 5; k++) {
+    if (!coastal) for (let k = 0; k < 5; k++) {
       const s = (.031 + random() * .082) * w;
       paint.part('ico', backdrop.shadow, [(random() - .5) * w * 1.39, -h * (.71 + random() * 1.96), (random() - .5) * w * .81], [s, s * 1.42, s * .71], [.36, a, -.21], 'distant', .28);
     }
@@ -557,7 +663,8 @@ export function buildHorizon(foundry, palette, center, radius, mapId) {
     const mesh = new THREE.Mesh(mistGeometry, mistMaterial);
     const baseX = center.x + Math.cos(a) * d;
     const baseZ = center.z + Math.sin(a) * d;
-    mesh.position.set(baseX, center.y - radius * (.19 + random() * .48), baseZ);
+    const mistY = coastal ? SEA_LEVEL + random() * 1.6 : center.y - radius * (.19 + random() * .48);
+    mesh.position.set(baseX, mistY, baseZ);
     mesh.rotation.y = a + Math.PI / 2;
     mesh.scale.set(layerRadius * (.82 + random() * .66), layerRadius * (.085 + random() * .083), 1);
     drift.push([mesh, baseX, baseZ, a]);
@@ -569,6 +676,7 @@ export function buildHorizon(foundry, palette, center, radius, mapId) {
     root,
     update(time, eye, quality, pixel) {
       dome.position.copy(eye);
+      if (sea) sea.material.uniforms.uTime.value = time;
       starGeometry.setDrawRange(0, quality === 0 ? 320 : quality === 1 ? 590 : 940);
       starMaterial.uniforms.uPixel.value = pixel;
       wisps.visible = quality > 0;
@@ -582,6 +690,7 @@ export function buildHorizon(foundry, palette, center, radius, mapId) {
     dispose() {
       root.removeFromParent();
       disposeGeometry(root);
+      sea?.material.dispose();
       skyMaterial.dispose(); starMaterial.dispose(); mistMaterial.dispose();
     },
   };

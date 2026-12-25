@@ -5,6 +5,10 @@ import {
   number, readXYZ, rng, styleOf, tint,
 } from './models/geometry.js';
 import { buildHorizon, buildProp, buildTerrain, paletteFor } from './models/environment.js';
+import { buildDevice } from './models/engineer.js';
+import { buildTrap } from './models/traps.js';
+import { buildHazard } from './models/hazards.js';
+import { giantColors, decoratePlate, buildTorso } from './models/giants.js';
 
 const UP = new THREE.Vector3(0, 1, 0);
 const FORWARD = new THREE.Vector3(0, 0, -1);
@@ -149,7 +153,7 @@ function buildTitanHead(foundry, e, palette) {
   const root = new THREE.Group();
   root.name = 'head';
   const [w, h, d] = sizeOf(e, [1.18, 1.03, .83]);
-  const c = geode(palette);
+  const c = giantColors(e.meta.skin, geode(palette));
   const paint = foundry.paint();
   paint.part('bevel', c.deep, [0, -.08 * h, .12 * d], [w * 1.19, h * 1.06, d * 1.19], [0, 0, 0], 'solid', .21);
   paint.part('slab', c.jade, [0, h * .31, .14 * d], [w * 1.04, h * .27, d], [0, 0, 0], 'solid', .23);
@@ -160,6 +164,7 @@ function buildTitanHead(foundry, e, palette) {
   }
   paint.into(root);
   // Remnants of an erased solar disc float in separate orbital planes behind the shell.
+  if (e.meta.skin !== 'golem') return root;
   const orrery = joint(root, 'broken-orrery', [0, .05 * h, .94 * d]);
   const gold = foundry.paint();
   for (let i = 0; i < 32; i++) {
@@ -189,7 +194,7 @@ function buildTitanHand(foundry, e, palette) {
   const sign = side === 'right' ? -1 : 1;
   root.name = `hand-${side}`;
   const [w, h, d] = sizeOf(e, [.76, .79, .96]);
-  const c = geode(palette);
+  const c = giantColors(e.meta.skin, geode(palette));
   const palmPaint = foundry.paint();
   palmPaint.part('bevel', c.deep, [0, -.04 * h, .023 * d], [w * .91, h * .66, d * .64], [0, 0, 0], 'solid', .27);
   palmPaint.part('bevel', c.jade, [0, h * .135, .055 * d], [w, h * .37, d * .57], [0, 0, 0], 'solid', .25);
@@ -268,6 +273,14 @@ function buildTitanCore(foundry, e, palette) {
   root.name = 'core';
   const [w, h, d] = sizeOf(e, [.9, .9, .9]);
   const c = geode(palette);
+  if (e.meta.offshore) {
+    // The core follows body yaw; the head also tilts when a VR player looks down.
+    const torso = buildTorso(foundry, e.meta.skin, giantColors(e.meta.skin, c));
+    const scale = w / .9;
+    torso.position.set(0, .04 * scale, .39 * scale);
+    torso.scale.set(scale, Math.max(1, scale), scale);
+    root.add(torso);
+  }
   const paint = foundry.paint();
   paint.part('ico', c.deep, [0, 0, 0], [w * .74, h * .73, d * .72], [.11, .22, -.05], 'solid', .29);
   for (let i = 0; i < 6; i++) {
@@ -313,14 +326,16 @@ function buildTitanPlate(foundry, e, palette) {
   const w = flank ? depth : width;
   const d = flank ? width : depth;
   const dims = [w, h, d];
-  const c = geode(palette);
+  const c = giantColors(e.meta.skin, geode(palette));
   const paint = foundry.paint();
   const random = rng(`${e.id}/plate`);
   paint.part('bevel', c.deep, [0, 0, .04 * d], [w * .965, h * .99, d * .94], [0, 0, 0], 'solid', .18);
   paint.part('bevel', c.jade, [0, .015 * h, -.142 * d], [w * .946, h * .96, d * .76], [0, 0, 0], 'solid', .29);
   paint.part('slab', c.sage, [0, .38 * h, -.27 * d], [w * .80, h * .206, d * .51], [0, 0, 0], 'solid', .19);
   paint.part('slab', c.border, [0, -.43 * h, -.27 * d], [w * .77, h * .068, d * .47], [0, 0, 0], 'solid', .12);
-  if (segment.includes('face-upper')) {
+  if (e.meta.skin !== 'golem') {
+    decoratePlate(paint, segment, dims, c, e.meta.skin);
+  } else if (segment.includes('face-upper')) {
     const z = -d * .57;
     const a = [-sign * w * .426, -.093 * h, z];
     const b = [sign * w * .375, h * .15, z];
@@ -380,14 +395,13 @@ function buildTitanPlate(foundry, e, palette) {
 function buildKnight(foundry, e, palette) {
   const root = new THREE.Group();
   root.name = `knight-${e.meta?.playerId ?? e.id}`;
-  const armor = '#cb9656';
-  const brass = '#f1ca83';
-  const edge = '#93654b';
-  const dark = '#20363b';
-  const seam = '#101f26';
-  const linen = '#3d7774';
-  const stitch = '#8cb8a5';
-  const bearing = '#acead5';
+  const skin = e.meta?.skin;
+  const pirate = skin === 'pirate', astronaut = skin === 'astronaut', viking = skin === 'viking';
+  const [armor, brass, edge, dark, seam, linen, stitch, bearing] =
+    pirate ? ['#a92339', '#ffcc61', '#70382b', '#22223a', '#100f20', '#791830', '#fff0ca', '#ffae45'] :
+    astronaut ? ['#eaf6ff', '#ff792d', '#8195af', '#354b6a', '#101d38', '#2165b7', '#cbeeff', '#52faff'] :
+    viking ? ['#647d95', '#e1b164', '#79442b', '#402821', '#251a1b', '#345185', '#e7d4ae', '#9debff'] :
+    ['#cb9656', '#f1ca83', '#93654b', '#20363b', '#101f26', '#3d7774', '#8cb8a5', '#acead5'];
   const body = joint(root, 'body');
   body.rotation.order = 'YXZ';
   const [bodyWidth, bodyHeight, bodyDepth] = sizeOf(e);
@@ -396,11 +410,40 @@ function buildKnight(foundry, e, palette) {
   const bodyPaint = foundry.paint();
   bodyPaint.part('bevel', dark, [0, .071, 0], [.660, .335, .501], [0, 0, 0], 'solid', .22);
   bodyPaint.part('bevel', armor, [0, .13, -.071], [.664, .236, .442], [0, 0, 0], 'solid', .22);
-  bodyPaint.part('slab', brass, [0, .164, -.278], [.490, .123, .075], [0, 0, 0], 'solid', .14);
-  bodyPaint.part('slab', edge, [0, .046, -.285], [.402, .089, .079], [0, 0, 0], 'solid', .18);
+  if (pirate) {
+    bodyPaint.part('slab', stitch, [0, .143, -.29], [.195, .192, .045]);
+    for (const s of [-1, 1]) {
+      bodyPaint.rod(brass, [s * .17, .233, -.31], [s * .046, .032, -.31], .032);
+      for (const y of [.046, .115, .184]) bodyPaint.part('ico', brass, [s * .205, y, -.299], [.045, .029, .041]);
+    }
+    bodyPaint.part('slab', edge, [0, .096, -.33], [.63, .054, .04], [0, 0, .34]);
+  } else if (astronaut) {
+    bodyPaint.part('bevel', seam, [0, .116, -.294], [.388, .167, .082]);
+    bodyPaint.part('slab', linen, [0, .129, -.335], [.322, .105, .022]);
+    bodyPaint.part('bevel', edge, [0, .076, .309], [.556, .43, .234]);
+    bodyPaint.part('bevel', armor, [0, .085, .413], [.388, .39, .14]);
+    bodyPaint.part('slab', brass, [0, .183, .482], [.338, .062, .025]);
+    for (const y of [-.044, .006, .056]) bodyPaint.part('slab', dark, [0, y, .483], [.249, .024, .025]);
+    for (const s of [-1, 1]) {
+      bodyPaint.part('hex', armor, [s * .273, .071, .353], [.168, .366, .17]);
+      bodyPaint.part('hex', brass, [s * .273, .151, .353], [.178, .058, .18]);
+      bodyPaint.part('taper', seam, [s * .273, -.136, .353], [.166, .077, .167]);
+      bodyPaint.part('hex', bearing, [s * .273, -.177, .353], [.12, .016, .12], [0, 0, 0], 'glow');
+      bodyPaint.rod(edge, [s * .14, .084, -.325], [s * .294, -.042, -.215], .053);
+    }
+  } else if (viking) {
+    for (const s of [-1, 1]) {
+      bodyPaint.part('slab', edge, [0, .108, -.304], [.603, .067, .042], [0, 0, s * .406]);
+      bodyPaint.part('ico2', stitch, [s * .26, .215, -.105], [.282, .166, .392]);
+      bodyPaint.part('hex', brass, [s * .238, .19, -.295], [.117, .046, .117], [Math.PI / 2, 0, 0]);
+    }
+  } else {
+    bodyPaint.part('slab', brass, [0, .164, -.278], [.490, .123, .075], [0, 0, 0], 'solid', .14);
+    bodyPaint.part('slab', edge, [0, .046, -.285], [.402, .089, .079], [0, 0, 0], 'solid', .18);
+  }
   bodyPaint.part('slab', seam, [0, -.080, -.017], [.571, .059, .490]);
   bodyPaint.part('slab', brass, [0, -.067, -.271], [.153, .057, .061]);
-  bodyPaint.part('oct', bearing, [0, .153, -.323], [.132, .071, .046], [0, 0, 0], 'glow');
+  if (!pirate) bodyPaint.part('oct', bearing, [0, viking ? .108 : .153, astronaut ? -.353 : -.323], [.132, .071, .046], [0, 0, 0], 'glow');
   bodyPaint.part('hex', seam, [0, .252, 0], [.354, .063, .315], [0, .25, 0]);
   for (const side of [-1, 1]) {
     bodyPaint.part('slab', edge, [side * .247, -.122, -.087], [.201, .102, .386], [0, 0, -.57 * side], 'solid', .15);
@@ -427,20 +470,74 @@ function buildKnight(foundry, e, palette) {
   }
   const head = joint(body, 'helmet', [0, .346, -.022]);
   const headPaint = foundry.paint();
-  headPaint.part('bevel', armor, [0, 0, 0], [.453, .226, .427], [0, 0, 0], 'solid', .19);
-  headPaint.part('bevel', seam, [0, -.018, -.149], [.403, .134, .232], [0, 0, 0], 'solid', .13);
-  headPaint.part('slab', brass, [0, .051, -.133], [.444, .058, .241], [.12, 0, 0], 'solid', .14);
-  headPaint.part('bevel', brass, [0, -.092, -.143], [.379, .053, .190], [0, 0, 0], 'solid', .13);
-  headPaint.part('slab', bearing, [0, .012, -.267], [.311, .017, .020], [0, 0, 0], 'glow');
-  headPaint.part('slab', armor, [0, -.018, -.273], [.066, .086, .062], [.19, 0, 0], 'solid', .19);
-  headPaint.part('oct', armor, [0, .132, .021], [.115, .136, .363], [.21, 0, 0], 'solid', .20);
-  headPaint.part('bevel', linen, [0, .161, .172], [.097, .092, .414], [.25, 0, -.095], 'solid', .18);
-  headPaint.part('slab', edge, [0, -.033, .197], [.359, .047, .055], [0, 0, 0], 'solid', .15);
-  headPaint.part('slab', brass, [0, -.018, .225], [.306, .019, .037]);
-  headPaint.part('oct', stitch, [0, -.025, .257], [.069, .073, .038], [0, 0, 0], 'glow');
-  for (const side of [-1, 1]) {
-    headPaint.part('hex', edge, [side * .227, .001, .019], [.143, .036, .152], [0, 0, Math.PI / 2]);
-    headPaint.part('hex', brass, [side * .246, .001, .019], [.083, .028, .092], [0, 0, Math.PI / 2]);
+  if (pirate) {
+    headPaint.part('bevel', edge, [0, -.006, .023], [.459, .221, .396]);
+    headPaint.part('bevel', '#db8957', [0, -.021, -.126], [.379, .172, .196]);
+    headPaint.part('slab', armor, [0, .046, 0], [.48, .054, .469]);
+    headPaint.part('slab', seam, [-.086, -.014, -.23], [.033, .036, .022]);
+    headPaint.rod(seam, [-.168, .035, -.236], [.192, -.043, -.236], .019);
+    headPaint.part('bevel', seam, [.088, -.016, -.242], [.125, .082, .029]);
+    headPaint.part('bevel', dark, [0, .124, 0], [.465, .135, .378]);
+    // Three turned-up brim panels with a gold rim.
+    const corners = [[0, .17, -.353], [.416, .157, .213], [-.416, .157, .213]];
+    for (let i = 0; i < 3; i++) {
+      const a = corners[i], b = corners[(i + 1) % 3];
+      const dip = [(a[0] + b[0]) * .55, .092, (a[2] + b[2]) * .55];
+      headPaint.quad(seam, a, dip, b, [0, .051, 0], 'cloth');
+      headPaint.rod(brass, a, dip, .022);
+      headPaint.rod(brass, dip, b, .022);
+    }
+    headPaint.part('ico2', stitch, [0, .133, -.317], [.099, .071, .088]);
+    for (const s of [-1, 1]) {
+      headPaint.part('ico', seam, [s * .021, .134, -.355], [.024, .02, .019]);
+      headPaint.rod(stitch, [s * .06, .078, -.325], [-s * .06, .106, -.325], .015);
+      headPaint.part('slab', armor, [.168 + s * .049, -.048, .243], [.078, .222, .037], [-.36, 0, s * .43]);
+    }
+    headPaint.part('ico', armor, [.168, .042, .237], [.122, .077, .097]);
+  } else if (astronaut) {
+    headPaint.part('ico2', armor, [0, .016, 0], [.576, .334, .544]);
+    headPaint.part('ico2', seam, [0, .014, -.127], [.548, .275, .395]);
+    headPaint.part('ico2', '#ffab32', [0, .016, -.157], [.492, .224, .375]);
+    headPaint.part('slab', '#fff5bd', [-.07, .066, -.314], [.169, .017, .026], [0, -.15, .065], 'glow');
+    headPaint.part('slab', linen, [0, .022, .263], [.213, .052, .038]);
+    headPaint.part('slab', bearing, [0, .022, .284], [.134, .016, .012], [0, 0, 0], 'glow');
+    for (const s of [-1, 1]) {
+      headPaint.part('hex', dark, [s * .263, .008, 0], [.183, .078, .183], [0, 0, Math.PI / 2]);
+      headPaint.part('hex', brass, [s * .305, .008, 0], [.122, .026, .122], [0, 0, Math.PI / 2]);
+    }
+  } else if (viking) {
+    headPaint.part('bevel', '#e5a06a', [0, -.026, -.056], [.398, .153, .344]);
+    headPaint.part('ico2', armor, [0, .052, 0], [.521, .222, .47]);
+    headPaint.part('bevel', brass, [0, .027, 0], [.498, .048, .477]);
+    headPaint.part('slab', armor, [0, .008, -.244], [.056, .108, .043]);
+    headPaint.part('bevel', '#9c3c1c', [0, -.064, .136], [.444, .171, .218]);
+    for (const s of [-1, 1]) {
+      headPaint.part('slab', seam, [s * .093, -.014, -.23], [.081, .022, .024], [0, 0, s * .12]);
+      headPaint.rod(brass, [s * .194, .047, 0], [s * .277, .032, 0], .16);
+      headPaint.rod('#fff1ce', [s * .264, .033, 0], [s * .385, .075, .01], .133, 'solid', 'taper');
+      headPaint.rod('#fff1ce', [s * .363, .06, .01], [s * .442, .224, .04], .114, 'solid', 'cone');
+    }
+    for (let i = -2; i <= 2; i++) {
+      const y = -.223 + Math.abs(i) * .042;
+      headPaint.rod(i % 2 ? '#b44519' : '#dc6622', [i * .077, -.053, -.231], [i * .056, y, -.363], .117, 'solid', 'taper');
+      headPaint.part('hex', brass, [i * .056, y, -.363], [.072, .024, .073], [.52, 0, 0]);
+    }
+  } else {
+    headPaint.part('bevel', armor, [0, 0, 0], [.453, .226, .427], [0, 0, 0], 'solid', .19);
+    headPaint.part('bevel', seam, [0, -.018, -.149], [.403, .134, .232], [0, 0, 0], 'solid', .13);
+    headPaint.part('slab', brass, [0, .051, -.133], [.444, .058, .241], [.12, 0, 0], 'solid', .14);
+    headPaint.part('bevel', brass, [0, -.092, -.143], [.379, .053, .190], [0, 0, 0], 'solid', .13);
+    headPaint.part('slab', bearing, [0, .012, -.267], [.311, .017, .020], [0, 0, 0], 'glow');
+    headPaint.part('slab', armor, [0, -.018, -.273], [.066, .086, .062], [.19, 0, 0], 'solid', .19);
+    headPaint.part('oct', armor, [0, .132, .021], [.115, .136, .363], [.21, 0, 0], 'solid', .20);
+    headPaint.part('bevel', linen, [0, .161, .172], [.097, .092, .414], [.25, 0, -.095], 'solid', .18);
+    headPaint.part('slab', edge, [0, -.033, .197], [.359, .047, .055], [0, 0, 0], 'solid', .15);
+    headPaint.part('slab', brass, [0, -.018, .225], [.306, .019, .037]);
+    headPaint.part('oct', stitch, [0, -.025, .257], [.069, .073, .038], [0, 0, 0], 'glow');
+    for (const side of [-1, 1]) {
+      headPaint.part('hex', edge, [side * .227, .001, .019], [.143, .036, .152], [0, 0, Math.PI / 2]);
+      headPaint.part('hex', brass, [side * .246, .001, .019], [.083, .028, .092], [0, 0, Math.PI / 2]);
+    }
   }
   headPaint.into(head);
   const arms = [];
@@ -450,6 +547,12 @@ function buildKnight(foundry, e, palette) {
     armPaint.part('bevel', dark, [side * .045, -.073, 0], [.218, .167, .266], [0, 0, side * .13], 'solid', .21);
     armPaint.part('bevel', armor, [side * .040, .012, .003], [.313, .119, .354], [0, side * .225, side * -.31], 'solid', .19);
     armPaint.part('slab', brass, [side * .056, .062, -.019], [.257, .040, .285], [0, side * .225, side * -.28], 'solid', .15);
+    if (viking) {
+      for (const z of [-.12, 0, .12]) {
+        armPaint.part('ico', stitch, [side * .065, .058, z], [.326, .137, .204]);
+        armPaint.part('cone', '#ba9978', [side * .174, -.012, z], [.124, .137, .158], [0, 0, Math.PI + side * .4]);
+      }
+    }
     armPaint.into(arm);
     const elbow = joint(arm, `elbow-${side}`, [side * .048, -.130, -.005]);
     const handPaint = foundry.paint();
@@ -462,29 +565,51 @@ function buildKnight(foundry, e, palette) {
     arms.push({ arm, elbow, hand });
   }
   const cloak = joint(body, 'cloak', [0, .224, .244]);
-  const cloakPaint = foundry.paint();
-  cloakPaint.quad(linen, [-.314, 0, 0], [.314, 0, 0], [.376, -.208, .083], [-.398, -.208, .085], 'cloth');
-  cloakPaint.triangle([stitch, linen, dark], [-.286, -.018, .018], [0, -.207, .115], [.26, -.021, .018], 'cloth');
-  cloakPaint.rod(brass, [-.298, .002, .015], [.298, .002, .015], .031);
-  cloakPaint.rod(brass, [-.225, -.021, .037], [0, -.153, .103], .016);
-  cloakPaint.rod(brass, [.225, -.021, .037], [0, -.153, .103], .016);
-  cloakPaint.part('oct', dark, [0, -.071, .087], [.114, .091, .037]);
-  cloakPaint.part('oct', brass, [0, -.071, .103], [.069, .055, .031]);
-  cloakPaint.into(cloak);
   const hem = joint(cloak, 'cloak-hem', [0, -.208, .086]);
+  const cloakPaint = foundry.paint();
   const cloth = foundry.paint();
-  const folds = [[-.398, -.47, .147, -.233], [-.183, -.222, .210, -.261], [0, .006, .16, -.235], [.19, .223, .232, -.283], [.376, .458, .137, -.224]];
-  for (let i = 0; i < folds.length - 1; i++) {
-    const [a, b, c, d] = folds[i], [x, y, z, h] = folds[i + 1];
-    cloth.quad(i % 2 ? linen : mix(linen, dark, .46), [a, 0, 0], [x, 0, 0], [y, h, z], [b, d, c], 'cloth');
-    cloth.rod(i % 2 ? stitch : brass, [b, d + .007, c], [y, h + .007, z], .021, 'cloth');
+  if (pirate) {
+    cloakPaint.quad(armor, [-.31, 0, 0], [.31, 0, 0], [.295, -.208, .086], [-.295, -.208, .086], 'cloth');
+    cloakPaint.part('ico2', stitch, [0, -.071, .046], [.147, .084, .063]);
+    for (const s of [-1, 1]) {
+      cloakPaint.part('ico', seam, [s * .031, -.068, .074], [.037, .024, .018]);
+      cloakPaint.rod(stitch, [s * .104, -.105, .058], [-s * .104, -.166, .081], .021);
+      const tip = [s * .302, -.252, .159];
+      cloth.quad(linen, [s * .013, 0, 0], [s * .295, 0, 0], [s * .389, -.193, .114], tip, 'cloth');
+      cloth.rod(brass, [s * .013, 0, 0], tip, .021, 'cloth');
+    }
+  } else if (!astronaut) {
+    cloakPaint.quad(linen, [-.314, 0, 0], [.314, 0, 0], [.376, -.208, .083], [-.398, -.208, .085], 'cloth');
+    cloakPaint.triangle([stitch, linen, dark], [-.286, -.018, .018], [0, -.207, .115], [.26, -.021, .018], 'cloth');
+    if (viking) {
+      for (let i = -3; i <= 3; i++) {
+        const y = -.055 + Math.abs(i) * .017;
+        cloakPaint.part('ico', stitch, [i * .105, y, .048], [.212, .14, .176]);
+        cloakPaint.part('cone', i % 2 ? '#ba9978' : stitch, [i * .105, y - .069, .086], [.157, .139, .13], [Math.PI - .26, 0, i * .09]);
+      }
+    } else {
+      cloakPaint.rod(brass, [-.298, .002, .015], [.298, .002, .015], .031);
+      cloakPaint.rod(brass, [-.225, -.021, .037], [0, -.153, .103], .016);
+      cloakPaint.rod(brass, [.225, -.021, .037], [0, -.153, .103], .016);
+      cloakPaint.part('oct', dark, [0, -.071, .087], [.114, .091, .037]);
+      cloakPaint.part('oct', brass, [0, -.071, .103], [.069, .055, .031]);
+    }
+    const folds = [[-.398, -.47, .147, -.233], [-.183, -.222, .210, -.261], [0, .006, .16, -.235], [.19, .223, .232, -.283], [.376, .458, .137, -.224]];
+    for (let i = 0; i < folds.length - 1; i++) {
+      const [a, b, c, d] = folds[i], [x, y, z, h] = folds[i + 1];
+      cloth.quad(i % 2 ? linen : mix(linen, dark, .46), [a, 0, 0], [x, 0, 0], [y, h, z], [b, d, c], 'cloth');
+      cloth.rod(i % 2 ? stitch : brass, [b, d + .007, c], [y, h + .007, z], .021, 'cloth');
+    }
+    cloth.part('oct', brass, [0, -.095, .101], [.099, .055, .033], [.31, 0, .08]);
+    for (const side of [-1, 1]) {
+      cloth.rod(stitch, [side * .040, -.095, .109], [side * .143, -.127, .142], .019);
+      cloth.rod(brass, [side * .143, -.127, .142], [side * .036, -.187, .198], .015);
+    }
   }
-  cloth.part('oct', brass, [0, -.095, .101], [.099, .055, .033], [.31, 0, .08]);
-  for (const side of [-1, 1]) {
-    cloth.rod(stitch, [side * .040, -.095, .109], [side * .143, -.127, .142], .019);
-    cloth.rod(brass, [side * .143, -.127, .142], [side * .036, -.187, .198], .015);
+  if (!astronaut) {
+    cloakPaint.into(cloak);
+    cloth.into(hem);
   }
-  cloth.into(hem);
   const hammer = joint(arms[1].hand, 'hammer', [0, 0, -.039]);
   const hammerPaint = foundry.paint();
   hammerPaint.part('pin', dark, [0, .118, 0], [.087, .458, .078], [0, 0, 0], 'solid');
@@ -986,7 +1111,10 @@ function buildGeneric(foundry, e, palette) {
   return root;
 }
 
-function buildEntity(foundry, e, palette) {
+export function buildEntity(foundry, e, palette) {
+  if (e.kind === 'lever' || e.kind === 'trap') return { model: buildTrap(foundry, e, palette), scale: UNIT };
+  if (e.kind === 'hazard') return { model: buildHazard(foundry, e, palette), scale: UNIT };
+  if (e.kind === 'prop' && ['trampoline', 'turret'].includes(e.style)) return { model: buildDevice(foundry, e, palette), scale: UNIT };
   const kind = String(e?.kind ?? '').toLowerCase();
   if (kind === 'head') return { model: buildTitanHead(foundry, e, palette), scale: UNIT };
   if (kind === 'plate' || (kind === 'prop' && e.meta?.titanDebris && e.style === 'plate')) return { model: buildTitanPlate(foundry, e, palette), scale: UNIT };
@@ -1141,6 +1269,7 @@ export function createScene(canvas, { quality = 'high' } = {}) {
 
   const records = new Map();
   const ropes = new Map();
+  const heals = new Map();
   const seenEvents = new Set();
   const seenEventOrder = [];
   const attacks = new Map();
@@ -1262,6 +1391,16 @@ export function createScene(canvas, { quality = 'high' } = {}) {
       }
     }
     const attack = attacks.get(entity.meta?.playerId ?? entity.id);
+    if (entity.meta?.collapseAt && !record.warning) {
+      const [w, h, d] = record.size;
+      record.warning = new THREE.Mesh(new THREE.BoxGeometry(w, .035, d), glowMaterial('#ff571f', .5, { depthWrite: false }));
+      record.warning.position.y = h / 2 + .045;
+      root.add(record.warning);
+    }
+    if (record.warning) {
+      record.warning.visible = Boolean(entity.meta?.collapseAt);
+      record.warning.material.opacity = .42 + .22 * Math.sin(elapsed * 15);
+    }
     record.hit = Number.isFinite(entity.hp) && Number.isFinite(record.last.hp) && entity.hp < record.last.hp ? 1 : Math.max(0, (record.hit ?? 0) - dt * 4.5);
     record.model.userData.animate?.(entity, elapsed, dt, record, attack);
     record.last = entity;
@@ -1270,7 +1409,7 @@ export function createScene(canvas, { quality = 'high' } = {}) {
   function updateRopes(entities) {
     const current = new Set();
     for (const entity of entities) {
-      if (entity.kind !== 'knight') continue;
+      if (entity.kind !== 'knight' || !records.get(entity.id)?.root.visible) continue;
       const data = entity.meta?.grapple;
       const grapple = data?.anchor ?? data?.point ?? data?.p ?? data;
       if (!grapple || !xyz(grapple, [NaN, NaN, NaN]).every(Number.isFinite)) continue;
@@ -1297,12 +1436,24 @@ export function createScene(canvas, { quality = 'high' } = {}) {
   }
 
   function processEvents(snapshot, view, focus) {
+    for (const [beam, until] of heals) {
+      beam.material.opacity = Math.min(1, (until - elapsed) * 4);
+      if (elapsed >= until) { disposeModel(beam); heals.delete(beam); }
+    }
     for (const event of snapshot?.events ?? []) {
       const key = event.id ?? `${event.tick}:${event.type}:${xyz(event.p).join(',')}`;
       if (seenEvents.has(key)) continue;
       seenEvents.add(key);
       seenEventOrder.push(key);
       if (Number.isFinite(event.tick) && Number.isFinite(snapshot.tick) && snapshot.tick - event.tick > 15) continue;
+      if (event.type === 'heal') {
+        const from = new THREE.Vector3(...event.data.origin), to = new THREE.Vector3(...event.p);
+        const beam = new THREE.Mesh(new THREE.CylinderGeometry(.035, .035, from.distanceTo(to), 6), glowMaterial('#63ffac', .9));
+        beam.position.lerpVectors(from, to, .5);
+        beam.quaternion.setFromUnitVectors(UP, to.sub(from).normalize());
+        heals.set(beam, elapsed + event.data.duration);
+        scene.add(beam);
+      }
       if (event.type === 'hammer' && event.data?.owner != null) attacks.set(event.data.owner, { start: elapsed, charge: number(event.data.charge, 0) });
       if (!view.immersive && focus?.p && event.p) {
         const strength = { slam: .42, blast: .26, explosion: .30, hurt: .19, impact: .23, parry: .13, hammer: .11, stone: .085 }[event.type] ?? 0;
@@ -1424,11 +1575,12 @@ export function createScene(canvas, { quality = 'high' } = {}) {
       live.add(entity.id);
       const size = sizeOf(entity);
       let record = records.get(entity.id);
-      if (!record || record.kind !== entity.kind || record.style !== entity.style || record.shape !== entity.shape || size.some((v, i) => v !== record.size[i])) {
+      if (!record || record.kind !== entity.kind || record.last.meta?.skin !== entity.meta?.skin || record.style !== entity.style || record.shape !== entity.shape || size.some((v, i) => v !== record.size[i])) {
         if (record) removeRecord(record);
         record = createRecord(entity, size);
       }
-      record.root.visible = !(localHead && (entity.kind === 'head' || entity.kind === 'core' || entity.kind === 'plate'));
+      record.root.visible = !(localHead && (entity.kind === 'head' || entity.kind === 'core' || entity.kind === 'plate'))
+        && !(entity.meta?.invisible && entity.meta.playerId !== view.playerId);
       record.exposed = Boolean(snapshot.titan?.exposed);
       updateRecord(record, entity, dt);
       if (entity.kind === 'core') core = record.root;
@@ -1459,6 +1611,8 @@ export function createScene(canvas, { quality = 'high' } = {}) {
     records.clear();
     for (const rope of ropes.values()) disposeModel(rope.root);
     ropes.clear();
+    for (const beam of heals.keys()) disposeModel(beam);
+    heals.clear();
     seenEvents.clear();
     seenEventOrder.length = 0;
     attacks.clear();

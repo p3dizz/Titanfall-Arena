@@ -275,9 +275,9 @@ export function createNetwork({ onStatus, onRoom, onSnapshot, onError, onStart, 
 
   return {
     connect,
-    create: ({ name, map, mode, role } = {}) => requestEntry({ type: 'create', name, map, mode, role }),
-    join: ({ code, name, role } = {}) => requestEntry({ type: 'join', code, name, role }),
-    setRole: role => roomAction({ type: 'role', role }),
+    create: options => requestEntry({ ...options, type: 'create' }),
+    join: options => requestEntry({ ...options, type: 'join' }),
+    setLoadout: options => roomAction({ ...options, type: 'loadout' }),
     setReady: ready => roomAction({ type: 'ready', ready: Boolean(ready) }),
     setXR(active, options = {}) {
       xrActive = Boolean(active);

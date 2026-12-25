@@ -140,8 +140,8 @@ function makePanel(rig, renderOrder) {
       if (y < 87 || y > 185) return null;
       return MENU_BUTTONS.find(button => x >= button.x && x <= button.x + 296)?.action ?? null;
     },
-    draw({ mode, handReach }, hover) {
-      const key = `${mode}:${handReach}:${hover}`;
+    draw({ mode, handReach }, hover, alert) {
+      const key = `${mode}:${handReach}:${hover}:${alert}`;
       if (key === painted) return;
       painted = key;
       ctx.clearRect(0, 0, canvas.width, canvas.height);
@@ -150,7 +150,8 @@ function makePanel(rig, renderOrder) {
       ctx.fillStyle = '#c5ecac';
       ctx.font = '27px sans-serif';
       const posture = mode === 'seated' ? 'СИДЯ' : 'СТОЯ';
-      ctx.fillText(`${posture}  /  РУКИ ${handReach.toFixed(1)}×  /  НАВЕДИ И НАЖМИ КУРОК`, 22, 54, 596);
+      if (alert) ctx.fillStyle = '#ffbc74';
+      ctx.fillText(alert || `${posture}  /  РУКИ ${handReach.toFixed(1)}×  /  НАВЕДИ И НАЖМИ КУРОК`, 22, 54, 596);
       for (const button of MENU_BUTTONS) {
         const focused = hover === button.action;
         ctx.fillStyle = focused ? '#bbef88' : '#294537';
@@ -400,7 +401,7 @@ export function createXR(renderer, rig, { onStart, onEnd, onState } = {}) {
     publish({ tracking: false, leftTracked: false, rightTracked: false });
   }
 
-  function sample(frame, titan, settings = {}) {
+  function sample(frame, titan, settings = {}, alert = '', faceIsland = false) {
     const entry = current;
     if (!entry?.started || entry.ended || entry.cancelled) return;
     frame ??= xr.getFrame?.();
@@ -415,6 +416,24 @@ export function createXR(renderer, rig, { onStart, onEnd, onState } = {}) {
 
     const config = preferences(settings, entry.config);
     if (config.mode !== entry.config.mode) recenter(entry);
+    // Use the same yaw-only reference space for both stereo cameras and tracked poses.
+    // In a room the XR session can already be running when the first map frame arrives.
+    if (faceIsland && (!entry.aligned || !entry.neutral) && entry.space.getOffsetReferenceSpace && globalThis.XRRigidTransform) {
+      const forward = new Vector3(0, 0, -1).applyQuaternion(view.orientation);
+      if (Math.hypot(forward.x, forward.z) > .1) {
+        const yaw = Math.atan2(-forward.x, -forward.z);
+        const offset = new XRRigidTransform({}, { x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) });
+        const aligned = entry.space.getOffsetReferenceSpace(offset);
+        const calibrated = trackedTransform(frame.getViewerPose(aligned));
+        if (calibrated) {
+          xr.setReferenceSpace(aligned);
+          entry.space = aligned;
+          entry.aligned = true;
+          entry.neutral = null;
+          view = calibrated;
+        }
+      }
+    }
     entry.config = config;
     const panel = entry.panel;
     const canInput = entry.session.visibilityState !== 'visible-blurred';
@@ -450,7 +469,7 @@ export function createXR(renderer, rig, { onStart, onEnd, onState } = {}) {
     }
     if (command === 'exit') { void end().catch(() => {}); return; }
     if (command === 'recenter') recenter(entry);
-    panel?.draw(config, hover);
+    panel?.draw(config, hover, alert);
 
     const now = performance.now();
     const p = view.position;

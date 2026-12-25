@@ -2,6 +2,7 @@ import { Quaternion } from 'three';
 import { createSimulation, STEP } from '../shared/simulation.js';
 import { createScene } from './scene.js';
 import { createXR } from './xr.js';
+import { arenaAlert } from './alerts.js';
 import { createPresentation } from './presentation.js';
 import { createInput } from './input.js';
 
@@ -80,7 +81,7 @@ export function createGame(canvas, opts) {
     last = time;
     const blocked = opts.blocked();
     let pose;
-    if (xr.active && frame) pose = xr.sample(frame, current?.titan ?? { origin: [0, 4, 8], head: [0, 4, 8] }, opts.settings());
+    if (xr.active && frame) pose = xr.sample(frame, current?.titan ?? { origin: [0, 4, 8], head: [0, 4, 8] }, opts.settings(), arenaAlert(current), current?.map === 'island');
     if (sim) {
       if (!blocked || xr.active) accumulator = Math.min(accumulator + dt, 0.12);
       if (accumulator >= STEP) {
@@ -141,7 +142,7 @@ export function createGame(canvas, opts) {
   const result = {
     get active() { return inRound; }, get role() { return role; }, get snapshot() { return current; }, get immersive() { return xr.active; },
     get sim() { return sim; },
-    async offline({ map, mode, playerRole = 'knight', simulationSettings }) {
+    async offline({ map, mode, playerRole = 'knight', simulationSettings, selection }) {
       const epoch = ++roundVersion;
       clearRound();
       network = null;
@@ -150,8 +151,9 @@ export function createGame(canvas, opts) {
       const players = role === 'titan' ? [
         { id: localId, name: 'Титан', role: 'titan' }, { id: 'training-knight', name: 'Дозорный', role: 'knight', ai: true },
       ] : [
-        { id: localId, name: 'Рыцарь', role: 'knight' }, { id: 'training-titan', name: 'Каменный хранитель', role: 'titan', ai: true },
+        { id: localId, name: 'Боец', role: 'knight' }, { id: 'training-titan', name: 'Морской монстр', role: 'titan', ai: true },
       ];
+      Object.assign(players[0], selection);
       const world = await createSimulation({ map, mode, sandbox: mode === 'sandbox', players, settings: simulationSettings });
       if (epoch !== roundVersion) { world.dispose(); return false; }
       sim = world;

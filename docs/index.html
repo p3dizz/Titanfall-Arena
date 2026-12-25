@@ -65,20 +65,20 @@
         <div class="hero-copy">
           <div class="eyebrow"><span class="ornament"></span> АСИММЕТРИЧНАЯ 3D-АРЕНА</div>
           <h1 id="hero-title">TITANFALL<span>ARENA</span></h1>
-          <p>Один каменный титан. До четырёх рыцарей. Разрушь арену голыми руками или доберись до зелёного ядра.</p>
+          <p>Один гигант против отряда бойцов. Разрушь остров голыми руками или пробей броню и доберись до зелёного ядра.</p>
           <div class="hero-actions">
             <button type="button" class="button primary" data-open="play"><svg class="icon"><use href="#i-play"/></svg> Играть <svg class="icon button-arrow"><use href="#i-arrow"/></svg></button>
             <button type="button" class="button secondary" data-open="online"><svg class="icon"><use href="#i-users"/></svg> Мультиплеер</button>
           </div>
-          <div class="hero-spec"><span><svg class="icon"><use href="#i-vr"/></svg> 1 VR-титан</span><i></i><span><svg class="icon"><use href="#i-swords"/></svg> 1–4 PC-рыцаря</span></div>
+          <div class="hero-spec"><span><svg class="icon"><use href="#i-vr"/></svg> 1 гигант в VR</span><i></i><span><svg class="icon"><use href="#i-swords"/></svg> 1–4 бойца на ПК</span></div>
         </div>
-        <div class="hero-caption" aria-hidden="true"><span class="caption-index">01</span><div><small>АНАТОМИЯ АРЕНЫ</small><strong>КАМЕННЫЙ ТИТАН</strong></div><span class="caption-reticle">⊕</span></div>
+        <div class="hero-caption" aria-hidden="true"><span class="caption-index">02</span><div><small>КОСТЮМ ГИГАНТА</small><strong>КАМЕННЫЙ ГОЛЕМ</strong></div><span class="caption-reticle">⊕</span></div>
       </section>
 
       <section id="arenas" class="section maps-section" aria-labelledby="maps-title">
         <div class="section-head">
           <div><div class="eyebrow section-label"><span></span> 01 / ПОЛЯ СРАЖЕНИЙ</div><h2 id="maps-title">Арены</h2></div>
-          <span class="section-note"><i></i> 04 ЛОКАЦИИ</span>
+          <span class="section-note"><i></i> 05 ЛОКАЦИЙ</span>
         </div>
         <div id="map-grid" class="map-grid"></div>
       </section>
@@ -98,12 +98,13 @@
     <canvas id="game-canvas" tabindex="0" aria-label="Трёхмерная арена"></canvas>
     <div id="game-vignette" class="game-vignette"></div>
     <div class="hud-top">
-      <div class="hud-card hud-place"><svg class="icon"><use href="#i-mark"/></svg><div><small id="hud-mode">ПOTАСОВКА</small><b id="hud-map">Алтарь</b></div></div>
+      <div class="hud-card hud-place"><svg class="icon"><use href="#i-mark"/></svg><div><small id="hud-mode">ПОТАСОВКА</small><b id="hud-map">Остров</b></div></div>
       <div id="hud-objective" class="hud-card hud-objective" aria-live="off"></div>
       <button id="pause" class="hud-card icon-btn" type="button" aria-label="Меню матча" title="Меню матча"><svg class="icon"><use href="#i-menu"/></svg></button>
     </div>
     <div id="crosshair" class="crosshair" aria-hidden="true"><i></i></div>
     <div id="game-hint" class="game-hint" hidden></div>
+    <div id="arena-alert" role="status" hidden></div>
     <div id="game-center" class="game-center" hidden></div>
     <div class="hud-bottom"><div id="hud-loadout" class="hud-card hud-loadout"></div><div id="hud-keys" class="hud-card hud-keys"></div></div>
     <button id="sandbox-tools" class="hud-card tool-toggle" type="button" hidden><svg class="icon"><use href="#i-flask"/></svg> Инструменты <kbd>Tab</kbd></button>

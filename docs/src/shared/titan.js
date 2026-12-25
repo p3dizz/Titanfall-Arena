@@ -121,6 +121,7 @@ function boxEntry(e, start, delta, padding = 0, end = 1) {
 }
 
 export function createTitan(sim) {
+  const ocean = sim.map?.ocean === true;
   const structure = [], hands = {}, carries = new Map(), debris = new Map(), waves = [];
   const preStepVelocities = new Map();
   let core, origin, headP, headQ, bodyQ, localHead, scale, armor, downReach, dead;
@@ -133,7 +134,8 @@ export function createTitan(sim) {
   const impact = () => clamp(number(sim.settings?.impact, 1), 0, 3);
   const getScale = () => clamp(number(sim.settings?.titanScale, 1), 0.55, 3);
   const getArmor = () => clamp(number(sim.settings?.armor, 1), 0, 3);
-  const maxReach = () => (4.55 + Math.max(0, scale - 1) * 1.7) * clamp(number(sim.settings?.handReach, 2.65) / 2.65, 0.7, 1.45);
+  const maxReach = () => ocean ? 16.8
+    : (4.55 + Math.max(0, scale - 1) * 1.7) * clamp(number(sim.settings?.handReach, 2.65) / 2.65, 0.7, 1.45);
   const mass = e => e.body?.mass?.() || e.mass || 16;
   const resting = side => add(headP, rotate(bodyQ, mul([side === 'left' ? -1.56 : 1.56, -1.05, -1.05], scale)));
   const show = (type, p, data) => sim.emit(type, p, data);
@@ -593,10 +595,13 @@ export function createTitan(sim) {
   function aiTargets() {
     const home = origin, t = now();
     headP = add(home, [Math.sin(t * 0.95) * 0.24 * scale, Math.sin(t * 1.25) * 0.15 * scale, Math.cos(t * 0.87) * 0.18 * scale]);
-    let opponent, distance = 13 * Math.max(1, scale);
+    const range = ocean ? Math.hypot(maxReach(), headP[1]) : 13 * Math.max(1, scale);
+    let opponent, distance = range;
     for (const e of sim.entities.values()) {
-      if (e.kind !== 'knight' || e.hp <= 0 || e.meta?.held) continue;
-      const d = length(sub(e.p, headP));
+      if ((e.kind !== 'knight' && !e.meta?.decoy) || e.hp <= 0 || e.meta?.held || e.meta?.invisible) continue;
+      const gap = length(sub(e.p, headP));
+      if (gap > range) continue;
+      const d = e.meta?.decoy ? gap - range : gap;
       if (d < distance) { distance = d; opponent = e; }
     }
     if (opponent) {
@@ -609,14 +614,17 @@ export function createTitan(sim) {
     for (const side of SIDES) targets[side] = { p: resting(side), q: bodyQ, tracked: true, grip: 0, trigger: 0, phase: 'idle' };
     if (opponent && !ai.plan && t >= ai.start) {
       const v = limit(v3(opponent.v) ?? ZERO, 5.5), aim = add(opponent.p, mul(v, 0.24));
-      const flat = limit([aim[0] - headP[0], 0, aim[2] - headP[2]], (maxReach() - 0.75) * 0.72);
+      const flat = limit([aim[0] - headP[0], 0, aim[2] - headP[2]], ocean ? maxReach() : (maxReach() - 0.75) * 0.72);
       const at = add(headP, flat);
       const ground = sim.ray(add(at, [0, 1, 0]), DOWN, maxReach() + downReach + 1.6, { filter: surface, sensor: false });
       const floor = v3(ground?.point);
       const strike = floor ? add(floor, [0, 0.05 * scale, 0]) : sub(aim, [0, 0.1, 0]);
       ai.side = ai.side === 'left' ? 'right' : 'left';
       const reachable = add(headP, limit(sub(strike, headP), maxReach() + downReach + 0.35));
-      ai.plan = { t, side: ai.side, strike: reachable, slam: Boolean(floor), descent: clamp(0.28 + (headP[1] - reachable[1] - 2.0) * 0.043, 0.28, 0.62) };
+      // Allow the speed-limited fist to cross the water before it starts recovering.
+      const descent = ocean ? Math.max(0.38, length(sub(reachable, resting(ai.side))) / 18)
+        : clamp(0.28 + (headP[1] - reachable[1] - 2.0) * 0.043, 0.28, 0.62);
+      ai.plan = { t, side: ai.side, strike: reachable, slam: Boolean(floor), descent };
     }
     if (ai.plan) {
       const { side, t: start, strike, slam, descent } = ai.plan, age = t - start, rest = resting(side);
@@ -665,7 +673,22 @@ export function createTitan(sim) {
         const delta = sub(local, trackedHead);
         let offset = limit(mul(delta, reach), maxReach());
         extension = ease((-delta[1] - 0.30) / 0.48);
-        offset = sub(offset, [0, downReach * extension, 0]);
+        const span = ocean ? Math.hypot(delta[0], delta[2]) : 0;
+        if (span > 0.30) {
+          // Preserve close gestures. Stretch only the horizontal radius so lowering
+          // the controller to strike doesn't move the fist past its target.
+          const far = ease((span - 0.30) * reach / 1.30);
+          const gain = reach + (maxReach() / span - reach) * far;
+          offset[0] = delta[0] * gain;
+          offset[2] = delta[2] * gain;
+          // Blend from the local floor probes to the island deck at y=0.
+          // At arm's length a 40 cm dip should put the knuckles on the deck.
+          const out = ease((span - 0.30) / 0.15);
+          const dip = ease((-delta[1] - 0.10) / 0.36);
+          extension *= 1 - out;
+          offset[1] -= (headP[1] - 1) * dip * out;
+        }
+        offset[1] -= downReach * extension;
         // Keep the controller's palm outside its own helmet even if the user touches their headset.
         const min = 1.39 * scale;
         if (length(offset) < min) offset = mul(unit(offset, unit(sub(p, headP))), min);
@@ -767,6 +790,7 @@ export function createTitan(sim) {
     const radius = scale * (4.0 + 3.5 * Math.sqrt(strength)), waveSpeed = scale * (12 + 5 * Math.sqrt(strength));
     const wave = { id: ++waveSequence, p: point, normal, radius, speed: waveSpeed, front: 0, strength, hit: new Set(), hand };
     waves.push(wave);
+    sim.coast?.slam(point, strength);
     show('slam', point, { id: wave.id, hand: hand.side, strength, power: strength, radius, speed: waveSpeed, normal });
     if (support?.breakable && strength > 0.47) {
       damageTarget(support, 18 + 38 * strength, hand.e, point, mul(normal, -36 * strength));

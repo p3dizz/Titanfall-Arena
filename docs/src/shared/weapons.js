@@ -57,6 +57,7 @@ export function createWeapons(sim) {
   const now = () => sim.time;
   const classic = () => String(sim.mode?.id ?? sim.mode?.name ?? sim.mode ?? '').toLowerCase() === 'classic';
   const enabled = weapon => sim.rules?.[weapon] !== false;
+  const assassin = player => player?.specialty === 'assassin';
   const knight = player => player?.alive && player.entity && player.role !== 'titan';
   const current = entity => !!entity && sim.entities.get(entity.id) === entity;
   const byEntity = entity => {
@@ -73,7 +74,8 @@ export function createWeapons(sim) {
     if (player.entity) player.entity.meta ??= {};
     const inventory = player.inventory ??= {};
     inventory.bombs ??= classic() ? 4 : 3;
-    inventory.rockets ??= 1;
+    if (assassin(player)) inventory.rockets = 0;
+    else inventory.rockets ??= 1;
     inventory.shield ??= SHIELD_MAX;
     return state;
   }
@@ -106,6 +108,7 @@ export function createWeapons(sim) {
     const inherited = xyz(options.velocity ?? options.v);
     const velocity = inherited ?? scale(direction, options.speed ?? base.speed);
     const owner = options.owner?.id ?? options.owner ?? options.meta?.owner ?? null;
+    if (weapon === 'rocket' && (assassin(options.owner) || assassin(sim.players.get(owner)))) return null;
     const team = options.team ?? options.meta?.team ?? (options.owner?.role === 'titan' || owner === 'titan' ? 'titan' : 'knight');
     const entity = sim.add({
       id: options.id, kind: 'projectile', style: options.style ?? weapon,
@@ -263,7 +266,7 @@ export function createWeapons(sim) {
       elapsed: 0, sample: -1, hit: new Set(), charge, forward, right,
       up: unit(cross(right, forward), UP), duration: 0.14 + charge * 0.04,
       reach: 2.85 + 0.95 * charge + 0.75 * momentum,
-      damage: 25 + 38 * charge + 25 * momentum,
+      damage: (25 + 38 * charge + 25 * momentum) * (assassin(player) ? 2 : 1),
       push: 8 + 14 * charge + 12 * momentum,
       arc: 0.82 + 0.2 * charge,
     };
@@ -324,6 +327,7 @@ export function createWeapons(sim) {
     const weapon = entity.meta?.weapon ?? entity.style;
     if (!Object.hasOwn(STOCK_MAX, weapon) || !enabled(`${weapon}s`) || !current(entity)) return false;
     playerState(player);
+    if (weapon === 'rocket' && assassin(player)) return false;
     const slot = `${weapon}s`;
     const amount = Math.min(STOCK_MAX[weapon] - player.inventory[slot], Math.max(0, entity.meta?.amount ?? (weapon === 'bomb' ? 2 : 1)));
     if (amount <= 0) return false;
@@ -383,7 +387,7 @@ export function createWeapons(sim) {
 
   function loadLauncher(launcher, player) {
     const meta = launcher.meta ??= {};
-    if (!enabled('rockets') || meta.loaded || player.inventory.rockets <= 0) return false;
+    if (assassin(player) || !enabled('rockets') || meta.loaded || player.inventory.rockets <= 0) return false;
     player.inventory.rockets--;
     meta.loaded = true;
     meta.loadedBy = player.id;
@@ -391,7 +395,7 @@ export function createWeapons(sim) {
   }
 
   function useLauncher(launcher, player) {
-    if (!enabled('rockets')) return false;
+    if (assassin(player) || !enabled('rockets')) return false;
     const meta = launcher.meta ??= {};
     if (!meta.loaded) return loadLauncher(launcher, player);
     if ((meta.cooldownUntil ?? 0) > now()) return false;
@@ -412,7 +416,7 @@ export function createWeapons(sim) {
 
   function mount(player, rocket = null) {
     const state = playerState(player);
-    if (!enabled('rockets') || player.entity.meta.ride || (state.mountAfter ?? 0) > now()) return false;
+    if (assassin(player) || !enabled('rockets') || player.entity.meta.ride || (state.mountAfter ?? 0) > now()) return false;
     let nearest = null;
     let distance = 4.35;
     for (const candidate of rocket ? [rocket] : sim.entities.values()) {
@@ -527,7 +531,7 @@ export function createWeapons(sim) {
         if (pressed('bomb') || (classic() && pressed('attack'))) throwBomb(player, state);
       }
       if (meta.ride) {
-        if (meta.held) {
+        if (meta.held || assassin(player)) {
           const rocket = sim.entities.get(meta.ride);
           if (rocket?.meta.rider === player.id) {
             delete rocket.meta.rider;
